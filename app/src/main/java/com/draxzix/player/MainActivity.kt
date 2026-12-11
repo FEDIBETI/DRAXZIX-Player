@@ -1,6 +1,7 @@
 package com.draxzix.player
 
 import android.app.Activity
+import android.media.AudioManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -12,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -275,7 +277,29 @@ private fun DraxzixHome() {
                         modifier = Modifier.fillMaxSize(),
                         update = { view -> view.player = player; view.resizeMode = resizeMode }
                     )
-                    Box(Modifier.fillMaxSize().pointerInput(player) {
+                    Box(Modifier.fillMaxSize()
+                        .pointerInput(player, activity) {
+                            detectVerticalDragGestures { change, dragAmount ->
+                                change.consume()
+                                if (change.position.x < size.width / 2f) {
+                                    brightnessLevel = (brightnessLevel - dragAmount / size.height)
+                                        .coerceIn(0.05f, 1f)
+                                    activity?.window?.let { window ->
+                                        val attributes = window.attributes
+                                        attributes.screenBrightness = brightnessLevel
+                                        window.attributes = attributes
+                                    }
+                                } else {
+                                    val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                                    val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                    val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                    val step = if (dragAmount < 0f) 1 else -1
+                                    audio.setStreamVolume(AudioManager.STREAM_MUSIC,
+                                        (current + step).coerceIn(0, maximum), 0)
+                                }
+                            }
+                        }
+                        .pointerInput(player) {
                         detectTapGestures(
                             onDoubleTap = { offset ->
                                 val current = player.currentPosition.coerceAtLeast(0L)
