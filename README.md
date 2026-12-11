@@ -52,6 +52,10 @@ gradle --no-daemon assembleDebug
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Wiki
+
+The V1.0.0 Wiki home page content is prepared in [docs/WIKI_HOME_V1.0.0.md](docs/WIKI_HOME_V1.0.0.md). The GitHub Wiki needs its first page initialized in GitHub before this content can be published there.
+
 ## Technology
 
 - Kotlin
