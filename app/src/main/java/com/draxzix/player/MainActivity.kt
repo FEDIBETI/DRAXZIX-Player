@@ -1,12 +1,15 @@
 package com.draxzix.player
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.media.AudioManager
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Bundle
+import android.os.Build
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -41,6 +44,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -133,6 +138,10 @@ private fun DraxzixHome() {
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showResizeMenu by remember { mutableStateOf(false) }
+    var showSleepMenu by remember { mutableStateOf(false) }
+    var sleepTimerLabel by remember { mutableStateOf("SLEEP TIMER") }
+    val coroutineScope = rememberCoroutineScope()
+    var sleepTimerJob by remember { mutableStateOf<Job?>(null) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
@@ -364,7 +373,30 @@ private fun DraxzixHome() {
                         )
                     })
                     if (controlsVisible) {
-                        IconButton(onClick = { isFullscreen = !isFullscreen },
+                        Row(Modifier.align(Alignment.TopEnd).padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        val params = PictureInPictureParams.Builder()
+                                            .setAspectRatio(Rational(16, 9))
+                                            .build()
+                                        activity?.enterPictureInPictureMode(params)
+                                    } else {
+                                        android.widget.Toast.makeText(context,
+                                            "Picture-in-Picture requires Android 8.0 or newer.",
+                                            android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                            ) { Text("PIP", fontWeight = FontWeight.Bold) }
+                            IconButton(onClick = { isFullscreen = !isFullscreen },
+                                modifier = Modifier.background(Color(0xB8000000), RoundedCornerShape(12.dp))) {
+                                Icon(if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                    contentDescription = "Toggle fullscreen", tint = Color.White)
+                            }
+                        }
                             modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                                 .background(Color(0xB8000000), RoundedCornerShape(12.dp))) {
                             Icon(if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
@@ -457,6 +489,33 @@ private fun DraxzixHome() {
                         shape = RoundedCornerShape(12.dp)
                     ) { Text("LOAD EXTERNAL SUBTITLE (.SRT / .VTT)", fontSize = 11.sp, color = Color.White) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { showSleepMenu = true },
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                Text(sleepTimerLabel, fontSize = 11.sp, color = Color.White)
+                            }
+                            DropdownMenu(expanded = showSleepMenu, onDismissRequest = { showSleepMenu = false }) {
+                                listOf(15, 30, 45, 60).forEach { minutes ->
+                                    DropdownMenuItem(text = { Text("$minutes minutes") }, onClick = {
+                                        sleepTimerJob?.cancel()
+                                        sleepTimerLabel = "SLEEP: ${minutes}M"
+                                        sleepTimerJob = coroutineScope.launch {
+                                            delay(minutes * 60_000L)
+                                            player.pause()
+                                            controlsVisible = true
+                                            sleepTimerLabel = "SLEEP TIMER"
+                                        }
+                                        showSleepMenu = false
+                                    })
+                                }
+                                DropdownMenuItem(text = { Text("Cancel timer") }, onClick = {
+                                    sleepTimerJob?.cancel()
+                                    sleepTimerJob = null
+                                    sleepTimerLabel = "SLEEP TIMER"
+                                    showSleepMenu = false
+                                })
+                            }
+                        }
                         Box(Modifier.weight(1f)) {
                             OutlinedButton(onClick = { showSpeedMenu = true },
                                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
