@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.media.AudioManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -256,6 +257,9 @@ private fun DraxzixHome() {
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<DraxzixUpdate?>(null) }
+    var updateCheckStatus by remember { mutableStateOf("Updates are checked automatically on launch.") }
+    var isCheckingUpdates by remember { mutableStateOf(false) }
     var subtitlePreferences by remember { mutableStateOf(loadSubtitlePreferences(context)) }
     var sleepTimerLabel by remember { mutableStateOf("SLEEP TIMER") }
     val coroutineScope = rememberCoroutineScope()
@@ -267,6 +271,33 @@ private fun DraxzixHome() {
     var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
     val latestEntries = rememberUpdatedState(watchEntries)
     val player = remember { ExoPlayer.Builder(context).build() }
+
+    fun runUpdateCheck() {
+        if (isCheckingUpdates) return
+        coroutineScope.launch {
+            isCheckingUpdates = true
+            updateCheckStatus = "Checking GitHub for updates…"
+            when (val result = checkForDraxzixUpdate(context)) {
+                is UpdateCheckResult.UpToDate -> {
+                    updateCheckStatus = "You're using the latest stable version."
+                    availableUpdate = null
+                }
+                is UpdateCheckResult.Available -> {
+                    updateCheckStatus = "Version ${result.update.version} is available."
+                    availableUpdate = result.update
+                }
+                is UpdateCheckResult.Failed -> {
+                    updateCheckStatus = "Couldn't check for updates: ${result.message}"
+                }
+            }
+            isCheckingUpdates = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        delay(1_500)
+        runUpdateCheck()
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -415,6 +446,44 @@ private fun DraxzixHome() {
         )
     }
 
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            containerColor = Panel,
+            title = { Text("DRAXZIX update available", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Version ${update.version} is ready. You're using version " +
+                        context.packageManager.getPackageInfo(context.packageName, 0).versionName + ".",
+                        color = Muted)
+                    Text("What's new", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(update.releaseNotes.take(1200), color = Muted, fontSize = 12.sp)
+                    if (update.apkUrl == null) {
+                        Text("No APK is attached yet. Open the release page for details.",
+                            color = Muted, fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val destination = update.apkUrl ?: update.releaseUrl
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(destination)))
+                    }.onFailure {
+                        android.widget.Toast.makeText(context, "Unable to open the update page.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    availableUpdate = null
+                }) { Text(if (update.apkUrl == null) "VIEW RELEASE" else "DOWNLOAD APK", color = Blue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text("LATER", color = Muted)
+                }
+            }
+        )
+    }
+
     if (showPluginStore) PluginStoreDialog(onDismiss = { showPluginStore = false })
     if (showSubtitleSettings) SubtitleSettingsDialog(subtitlePreferences, { updated ->
         subtitlePreferences = updated
@@ -451,6 +520,21 @@ private fun DraxzixHome() {
                 Spacer(Modifier.width(6.dp))
                 Text("PLUGIN BROWSER", color = Color.White)
             }
+        }
+
+        if (!isFullscreen) {
+            OutlinedButton(
+                onClick = { runUpdateCheck() },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                enabled = !isCheckingUpdates
+            ) {
+                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text(if (isCheckingUpdates) "CHECKING FOR UPDATES…" else "CHECK FOR UPDATES",
+                    color = Color.White)
+            }
+            Text(updateCheckStatus, color = Muted, fontSize = 11.sp)
         }
 
         if (!isFullscreen) {
