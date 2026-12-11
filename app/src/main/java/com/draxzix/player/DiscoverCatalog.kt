@@ -50,15 +50,9 @@ data class DiscoverProvider(
     val description: String
 )
 
+// Only providers with a real, implemented search adapter belong here.
 private val discoverProviders = listOf(
-    DiscoverProvider("youtube", "YouTube", "Videos and creator content"),
-    DiscoverProvider("archive", "Internet Archive", "Publicly accessible archive media"),
-    DiscoverProvider("vimeo", "Vimeo", "Creative videos and films"),
-    DiscoverProvider("dailymotion", "Dailymotion", "News, entertainment and videos"),
-    DiscoverProvider("peertube", "PeerTube", "Federated video platforms"),
-    DiscoverProvider("plex", "Plex", "Your personal media library"),
-    DiscoverProvider("jellyfin", "Jellyfin", "Your self-hosted media library"),
-    DiscoverProvider("drive", "Google Drive", "Your permitted Drive media")
+    DiscoverProvider("archive", "Internet Archive", "Search publicly accessible archive media")
 )
 
 @Composable
@@ -258,8 +252,8 @@ fun DiscoverCatalogScreen(
                         )
                         Text(
                             if (searchQuery.isBlank())
-                                if (connectedProviders.isEmpty()) "Install and enable a provider in Plugin Browser. Internet Archive search is available when its plugin is enabled."
-                                else "The enabled providers have no searchable results yet. Internet Archive is the first live connector; other provider adapters are still being implemented."
+                                if (connectedProviders.isEmpty()) "Install and enable the Internet Archive connector in Plugin Browser to search its public media catalogue."
+                                else "Try a search term or change the category filter."
                             else "Try another title or change your source and category filters.",
                             color = DiscoverMuted, fontSize = 12.sp, lineHeight = 18.sp
                         )
