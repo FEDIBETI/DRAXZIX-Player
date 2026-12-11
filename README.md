@@ -1,42 +1,35 @@
 # DRAXZIX Player
 
-**DRAXZIX Player** is an Android video player project with an Eclipse-inspired interface: deep dark surfaces, electric-blue accents, and a clean playback experience.
+**DRAXZIX Player — V1.0.0 Stable (Eclipse Edition)** is an Android video player with a dark Eclipse interface, electric-blue accents, and a feature-rich local playback experience.
 
-## Technology
+## V1.0.0 features
 
-- Kotlin
-- Jetpack Compose and Material 3
-- AndroidX Media3 / ExoPlayer
-- Gradle and GitHub Actions
+- Local video playback powered by AndroidX Media3 / ExoPlayer
+- Double-tap left/right to seek backward/forward by 10 seconds
+- Press-and-hold playback speed boost (2×)
+- Playback speed presets from 0.5× to 2×
+- Tap to show/hide playback controls
+- Vertical swipe gestures for brightness (left) and volume (right)
+- Fullscreen playback and screen orientation handling
+- Screen fit modes
+- Audio and subtitle track selection
+- External SRT and WebVTT subtitle loading
+- Subtitle customization: font size, text color, background color/opacity, outline/shadow, and vertical position
+- Local watch progress, Continue Watching, resume, and start-over
+- Picture-in-Picture
+- Sleep timer
+- Eclipse Edition interface and app icon
 
-## Current features
+## Plugin platform
 
-- Eclipse-inspired dark UI with electric-blue accents
-- Pick a local video using Android's document picker
-- Play video using AndroidX Media3
-- Native playback controls provided by Media3
+V1.0.0 includes the Plugin Store foundation:
 
-## Build
-
-Open the repository in Android Studio with JDK 17 installed, allow Gradle sync, then run the `app` configuration on an Android device or emulator.
-
-To build a debug APK from a machine with Gradle 8.9 and Android SDK installed:
-
-```bash
-gradle --no-daemon assembleDebug
-```
-
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
-
-GitHub Actions runs the same debug build on pushes to `main` and pull requests. Download the APK from the workflow run's Artifacts section.
-
-## Plugin platform (V1.0 foundation)
-
-- Built-in Plugin Store and installed-plugin manager
-- Community catalogue sources can be added using HTTPS JSON repository URLs
+- Browse plugin catalogue listings
 - Install, enable, disable, and remove plugin listings
-- Plugin metadata is stored locally on the device
-- This version does not execute downloaded plugin code and does not bundle streaming integrations
+- Add community catalogue sources using HTTPS JSON repository URLs
+- Store plugin metadata locally on the device
+
+**Important:** V1.0.0 manages plugin metadata only. It does not execute downloaded plugin code and does not bundle streaming integrations. Executable plugin support and integrations are planned for a later version.
 
 ### Plugin creator documentation
 
@@ -45,7 +38,26 @@ GitHub Actions runs the same debug build on pushes to `main` and pull requests. 
 - [Publishing Guide](docs/PLUGIN_PUBLISHING.md)
 - [Security Guidelines](docs/PLUGIN_SECURITY.md)
 
-**V1.0 limitation:** Plugin listings are metadata only. Executable plugin support and content integrations are planned for a later version.
+## Download and build
+
+The GitHub Actions workflow builds a **debug APK** on pushes to `main` and pull requests. Open the [Actions page](https://github.com/FEDIBETI/DRAXZIX-Player/actions) and download the `DRAXZIX-Player-debug` artifact from a successful run.
+
+The V1.0.0 device-tested layout-fix build is available from [workflow run #34](https://github.com/FEDIBETI/DRAXZIX-Player/actions/runs/48802065869).
+
+To build locally, open the project in Android Studio with JDK 17 and Android SDK installed, allow Gradle sync, then run the `app` configuration. Or run:
+
+```bash
+gradle --no-daemon assembleDebug
+```
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Technology
+
+- Kotlin
+- Jetpack Compose and Material 3
+- AndroidX Media3 / ExoPlayer
+- Gradle and GitHub Actions
 
 ## License
 
