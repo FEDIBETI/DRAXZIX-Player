@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,6 +77,17 @@ private fun saveWatchEntries(context: Context, entries: List<WatchEntry>) {
         .edit().putString("entries", array.toString()).apply()
 }
 
+
+private fun displayName(context: Context, uri: Uri): String {
+    val name = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+    }.getOrNull()
+    return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
+}
+
 private fun formatTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
     val hours = totalSeconds / 3600
@@ -122,7 +134,7 @@ private fun DraxzixHome() {
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
-            selectedTitle = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
+            selectedTitle = displayName(context, uri)
             selectedVideo = uri
         }
     }
@@ -208,7 +220,7 @@ private fun DraxzixHome() {
 
     resumePrompt?.let { entry ->
         AlertDialog(
-            onDismissRequest = { resumePrompt = null; player.play() },
+            onDismissRequest = { player.seekTo(entry.positionMs); player.play(); resumePrompt = null },
             containerColor = Panel,
             title = { Text("Continue watching?", color = Color.White) },
             text = { Text("Resume " + entry.title + " from " + formatTime(entry.positionMs) +
