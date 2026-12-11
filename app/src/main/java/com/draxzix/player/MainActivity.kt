@@ -118,6 +118,10 @@ class MainActivity : ComponentActivity() {
 private fun DraxzixHome() {
     val context = LocalContext.current
     val activity = context as? Activity
+    var brightnessLevel by remember {
+        mutableFloatStateOf(activity?.window?.attributes?.screenBrightness
+            ?.takeIf { it in 0.05f..1f } ?: 0.5f)
+    }
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var selectedTitle by remember { mutableStateOf("") }
     var controlsVisible by remember { mutableStateOf(true) }
