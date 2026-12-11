@@ -18,6 +18,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 private val DiscoverBackground = Color(0xFF080B14)
 private val DiscoverPanel = Color(0xFF111827)
@@ -61,9 +71,37 @@ fun DiscoverCatalogScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("For you") }
     var selectedProvider by remember { mutableStateOf("all") }
+    var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
-    val filteredItems = remember(items, searchQuery, selectedCategory, selectedProvider) {
-        items.filter { item ->
+    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled) {
+        if (!archiveEnabled) {
+            onlineItems = emptyList()
+            isLoading = false
+            loadError = null
+        } else {
+            delay(350)
+            isLoading = true
+            loadError = null
+            try {
+                onlineItems = searchInternetArchive(
+                    query = searchQuery,
+                    category = selectedCategory
+                )
+            } catch (error: Exception) {
+                loadError = error.message ?: "Could not load Internet Archive results."
+                onlineItems = emptyList()
+            } finally {
+                isLoading = false
+            }
+        }
+    }
+    val allItems = items + onlineItems
+    val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider) {
+        allItems.distinctBy { it.id }.filter { item ->
             (searchQuery.isBlank() || item.title.contains(searchQuery, true) ||
                 item.description.contains(searchQuery, true)) &&
                 (selectedProvider == "all" || item.providerId == selectedProvider) &&
@@ -191,7 +229,23 @@ fun DiscoverCatalogScreen(
                 color = DiscoverMuted, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
             )
-            if (filteredItems.isEmpty()) {
+            if (isLoading) {
+                Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(color = DiscoverBlue, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Searching connected sources…", color = DiscoverMuted, fontSize = 12.sp)
+                    }
+                }
+            } else if (loadError != null) {
+                Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("SOURCE ERROR", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text(loadError ?: "Unknown error", color = DiscoverMuted, fontSize = 12.sp)
+                    }
+                }
+            } else if (filteredItems.isEmpty()) {
                 Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 18.dp),
@@ -204,7 +258,8 @@ fun DiscoverCatalogScreen(
                         )
                         Text(
                             if (searchQuery.isBlank())
-                                "When provider plugins are connected, their available media will appear in this catalogue."
+                                if (connectedProviders.isEmpty()) "Install and enable a provider in Plugin Browser. Internet Archive search is available when its plugin is enabled."
+                                else "The enabled providers have no searchable results yet. Internet Archive is the first live connector; other provider adapters are still being implemented."
                             else "Try another title or change your source and category filters.",
                             color = DiscoverMuted, fontSize = 12.sp, lineHeight = 18.sp
                         )
@@ -216,12 +271,19 @@ fun DiscoverCatalogScreen(
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             if (item.description.isNotBlank()) {
-                                Text(item.description, color = DiscoverMuted, fontSize = 12.sp)
+                                Text(item.description, color = DiscoverMuted, fontSize = 12.sp, maxLines = 3)
                             }
                             Text(
                                 "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
                                 color = DiscoverBlue, fontSize = 10.sp
                             )
+                            if (item.playbackUri != null) {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.playbackUri)))
+                                    }
+                                }) { Text("OPEN ON INTERNET ARCHIVE", color = DiscoverBlue, fontSize = 10.sp) }
+                            }
                         }
                     }
                 }
@@ -230,3 +292,61 @@ fun DiscoverCatalogScreen(
         Spacer(Modifier.height(12.dp))
     }
 }
+
+
+private suspend fun searchInternetArchive(query: String, category: String): List<DiscoverItem> =
+    withContext(Dispatchers.IO) {
+        val mediaType = when (category) {
+            "Shows" -> "tv"
+            "Documentaries", "Movies", "Animation" -> "movies"
+            else -> "movies"
+        }
+        val safeQuery = query.trim().take(100)
+        val searchExpression = if (safeQuery.isBlank()) {
+            "mediatype:$mediaType"
+        } else {
+            val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
+                .replace(":", " ").replace("\"", " ").trim()
+            "mediatype:$mediaType AND (title:($escaped) OR description:($escaped))"
+        }
+        val encoded = URLEncoder.encode(searchExpression, "UTF-8")
+        val endpoint = "https://archive.org/advancedsearch.php?q=$encoded&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description&rows=30&page=1&output=json"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 15000
+            setRequestProperty("User-Agent", "DRAXZIX-Player/1.1.0")
+        }
+        try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Internet Archive returned HTTP ${connection.responseCode}.")
+            }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val response = JSONObject(body)
+            val docs = response.getJSONObject("response").getJSONArray("docs")
+            (0 until docs.length()).mapNotNull { index ->
+                val doc = docs.optJSONObject(index) ?: return@mapNotNull null
+                val identifier = doc.optString("identifier").takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val title = doc.optString("title").takeIf { it.isNotBlank() } ?: identifier
+                val descriptionValue = doc.opt("description")
+                val description = when (descriptionValue) {
+                    is org.json.JSONArray -> (0 until descriptionValue.length()).joinToString(" ") {
+                        descriptionValue.optString(it)
+                    }
+                    null, JSONObject.NULL -> ""
+                    else -> descriptionValue.toString()
+                }.take(280)
+                DiscoverItem(
+                    id = "archive:$identifier",
+                    title = title,
+                    description = description,
+                    providerId = "archive",
+                    contentType = if (mediaType == "tv") "Show" else "Movie",
+                    playbackUri = "https://archive.org/details/${Uri.encode(identifier)}"
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
