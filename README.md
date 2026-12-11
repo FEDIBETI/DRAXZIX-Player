@@ -44,3 +44,32 @@ GitHub Actions runs the same debug build on pushes to `main` and pull requests. 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Plugin platform (V1.0 foundation)
+
+- Built-in Plugin Store and installed-plugin manager
+- Community catalogue sources can be added using HTTPS JSON repository URLs
+- Install, enable, disable, and remove plugin listings
+- Plugin metadata is stored locally on the device
+- This version does not execute downloaded plugin code and does not bundle streaming integrations
+
+### Plugin repository format
+
+A repository is a JSON document with a top-level `plugins` array:
+
+```json
+{
+  "plugins": [
+    {
+      "id": "community.example",
+      "name": "Example Plugin",
+      "description": "A sample catalogue listing.",
+      "version": "1.0.0",
+      "author": "Community"
+    }
+  ]
+}
+```
+
+Only HTTPS repository URLs are accepted. Plugin execution and content integrations are planned for a later version.
