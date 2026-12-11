@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "DRAXZIX-Player"
-include(":app")
+include(":app", ":desktop")
