@@ -3,12 +3,21 @@ plugins {
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
 kotlin { jvmToolchain(17) }
+
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
-    implementation("uk.co.caprica:vlcj:4.8.3")
+
+    // JavaFX ships its Windows media runtime with the application.
+    // Users do not need a separate VLC installation.
+    val javafxVersion = "21.0.6"
+    implementation("org.openjfx:javafx-controls:$javafxVersion:win")
+    implementation("org.openjfx:javafx-media:$javafxVersion:win")
+    implementation("org.openjfx:javafx-swing:$javafxVersion:win")
 }
+
 compose.desktop {
     application {
         mainClass = "com.draxzix.desktop.MainKt"
