@@ -171,6 +171,115 @@ private fun SubtitleSettingsDialog(
     )
 }
 
+
+@Composable
+private fun SettingsScreen(
+    updateStatus: String,
+    isCheckingUpdates: Boolean,
+    autoUpdateChecks: Boolean,
+    onAutoUpdateChecksChange: (Boolean) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onOpenPlugins: () -> Unit,
+    onOpenSubtitles: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val versionName = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown"
+    }.getOrDefault("Unknown")
+    Column(
+        modifier = Modifier.fillMaxSize().background(Background)
+            .verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("SETTINGS", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                Text("Configure your DRAXZIX experience", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("GENERAL", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Eclipse Edition", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("DRAXZIX keeps its signature dark interface with electric-blue accents.", color = Muted, fontSize = 12.sp)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PLAYER", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Playback gestures, speed controls, screen fit, audio tracks and watch progress are available from the player.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenSubtitles, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Subtitles, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("SUBTITLE APPEARANCE", color = Color.White)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("PLUGINS", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Manage installed plugins, provider listings and catalogue sources.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenPlugins, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Extension, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("OPEN PLUGIN BROWSER", color = Color.White)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("UPDATES", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Check on app launch", color = Color.White, fontWeight = FontWeight.Medium)
+                        Text("Look for the latest stable GitHub release.", color = Muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = autoUpdateChecks, onCheckedChange = onAutoUpdateChecksChange)
+                }
+                OutlinedButton(onClick = onCheckUpdates, enabled = !isCheckingUpdates, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isCheckingUpdates) "CHECKING…" else "CHECK FOR UPDATES", color = Color.White)
+                }
+                Text(updateStatus, color = Muted, fontSize = 11.sp)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("ABOUT", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("DRAXZIX Player", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Version $versionName", color = Muted, fontSize = 12.sp)
+                HorizontalDivider(color = Color(0xFF263247))
+                Text("Owner / Created by", color = Muted, fontSize = 11.sp)
+                Text("FEDIBETI", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Contact email", color = Muted, fontSize = 11.sp)
+                Text("nee65578@gmail.com", color = Color.White, fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:nee65578@gmail.com"))) }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Email, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("CONTACT DEVELOPER", color = Color.White)
+                }
+                OutlinedButton(onClick = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/FEDIBETI/DRAXZIX-Player"))) }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Code, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("GITHUB REPOSITORY", color = Color.White)
+                }
+                Text("Built with AndroidX Media3 and Jetpack Compose.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Text("DRAXZIX PLAYER  •  ECLIPSE EDITION", color = Muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+
 private data class WatchEntry(
     val uri: String, val title: String, val positionMs: Long,
     val durationMs: Long, val completed: Boolean = false
@@ -256,6 +365,8 @@ private fun DraxzixHome() {
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var autoUpdateChecks by remember { mutableStateOf(context.getSharedPreferences("draxzix_settings", Context.MODE_PRIVATE).getBoolean("auto_update_checks", true)) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<DraxzixUpdate?>(null) }
     var updateCheckStatus by remember { mutableStateOf("Updates are checked automatically on launch.") }
@@ -294,9 +405,11 @@ private fun DraxzixHome() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        delay(1_500)
-        runUpdateCheck()
+    LaunchedEffect(autoUpdateChecks) {
+        if (autoUpdateChecks) {
+            delay(1_500)
+            runUpdateCheck()
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -490,7 +603,22 @@ private fun DraxzixHome() {
         saveSubtitlePreferences(context, updated)
     }, { showSubtitleSettings = false })
 
-    if (showDiscover && !isFullscreen) {
+    if (showSettings && !isFullscreen) {
+        SettingsScreen(
+            updateStatus = updateCheckStatus,
+            isCheckingUpdates = isCheckingUpdates,
+            autoUpdateChecks = autoUpdateChecks,
+            onAutoUpdateChecksChange = { enabled ->
+                autoUpdateChecks = enabled
+                context.getSharedPreferences("draxzix_settings", Context.MODE_PRIVATE)
+                    .edit().putBoolean("auto_update_checks", enabled).apply()
+            },
+            onCheckUpdates = { runUpdateCheck() },
+            onOpenPlugins = { showSettings = false; showPluginStore = true },
+            onOpenSubtitles = { showSettings = false; showSubtitleSettings = true },
+            onBack = { showSettings = false }
+        )
+    } else if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
             onBack = { showDiscover = false },
             onOpenPluginBrowser = { showDiscover = false; showPluginStore = true },
@@ -535,6 +663,15 @@ private fun DraxzixHome() {
                     color = Color.White)
             }
             Text(updateCheckStatus, color = Muted, fontSize = 11.sp)
+        }
+
+        if (!isFullscreen) {
+            OutlinedButton(onClick = { showSettings = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("SETTINGS", color = Color.White)
+            }
         }
 
         if (!isFullscreen) {
