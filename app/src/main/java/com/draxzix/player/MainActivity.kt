@@ -244,13 +244,17 @@ private fun DraxzixHome() {
             contentAlignment = Alignment.Center) {
             if (selectedVideo != null) {
                 Box(Modifier.fillMaxSize()) {
-                    AndroidView(Modifier.fillMaxSize(), factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            player = this@DraxzixHome.player
-                            useController = false
-                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                        }
-                    }, update = { it.player = player })
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).also { view ->
+                                view.player = player
+                                view.useController = false
+                                view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        update = { view -> view.player = player }
+                    )
                     Box(Modifier.fillMaxSize().pointerInput(player) {
                         detectTapGestures(
                             onDoubleTap = { offset ->
