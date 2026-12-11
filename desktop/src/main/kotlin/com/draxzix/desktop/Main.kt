@@ -13,7 +13,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
-import uk.co.caprica.vlcj.player.component.EmbeddedMediaPlayerComponent
+import javafx.application.Platform
+import javafx.embed.swing.JFXPanel
+import javafx.scene.Scene
+import javafx.scene.layout.StackPane
+import javafx.scene.media.Media
+import javafx.scene.media.MediaPlayer
+import javafx.scene.media.MediaView
 import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -23,9 +29,55 @@ private val Panel = Color(0xFF141C30)
 private val Blue = Color(0xFF2684FF)
 private val Muted = Color(0xFF91A0B8)
 
+/**
+ * JavaFX Media runs inside the packaged app. Its Windows runtime is included
+ * in the desktop distribution, so VLC does not need to be installed.
+ */
+private class DesktopMediaController {
+    val panel = JFXPanel()
+    @Volatile private var mediaPlayer: MediaPlayer? = null
+
+    init {
+        Platform.setImplicitExit(false)
+        Platform.runLater {
+            val video = MediaView().apply { isPreserveRatio = true }
+            val root = StackPane(video).apply {
+                style = "-fx-background-color: black;"
+            }
+            video.fitWidthProperty().bind(root.widthProperty())
+            video.fitHeightProperty().bind(root.heightProperty())
+            panel.scene = Scene(root)
+        }
+    }
+
+    fun open(file: File) {
+        Platform.runLater {
+            mediaPlayer?.dispose()
+            val media = Media(file.toURI().toString())
+            val nextPlayer = MediaPlayer(media)
+            mediaPlayer = nextPlayer
+            val root = panel.scene.root as? StackPane ?: return@runLater
+            val view = root.children.firstOrNull() as? MediaView ?: return@runLater
+            view.mediaPlayer = nextPlayer
+            nextPlayer.setOnReady { nextPlayer.play() }
+        }
+    }
+
+    fun play() = Platform.runLater { mediaPlayer?.play() }
+    fun pause() = Platform.runLater { mediaPlayer?.pause() }
+    fun stop() = Platform.runLater { mediaPlayer?.stop() }
+
+    fun release() {
+        Platform.runLater {
+            mediaPlayer?.dispose()
+            mediaPlayer = null
+        }
+    }
+}
+
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "DRAXZIX Player") {
-        val player = remember { EmbeddedMediaPlayerComponent() }
+        val player = remember { DesktopMediaController() }
         DisposableEffect(player) { onDispose { player.release() } }
         MaterialTheme(colorScheme = darkColorScheme(
             primary = Blue, background = Eclipse, surface = Panel,
@@ -37,7 +89,7 @@ fun main() = application {
 }
 
 @Composable
-private fun DesktopPlayer(player: EmbeddedMediaPlayerComponent) {
+private fun DesktopPlayer(player: DesktopMediaController) {
     var selectedFile by remember { mutableStateOf<File?>(null) }
     var playing by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ready when you are. Open a video to begin.") }
@@ -65,7 +117,7 @@ private fun DesktopPlayer(player: EmbeddedMediaPlayerComponent) {
             shape = RoundedCornerShape(18.dp)
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                SwingPanel(factory = { player }, modifier = Modifier.fillMaxSize())
+                SwingPanel(factory = { player.panel }, modifier = Modifier.fillMaxSize())
                 if (selectedFile == null) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("YOUR MEDIA, YOUR SPACE", color = Color.White, fontSize = 19.sp)
@@ -85,31 +137,31 @@ private fun DesktopPlayer(player: EmbeddedMediaPlayerComponent) {
                     dialogTitle = "Open media"
                     fileFilter = FileNameExtensionFilter(
                         "Video and audio files",
-                        "mp4", "mkv", "avi", "mov", "webm", "mp3", "m4v", "flv", "wav"
+                        "mp4", "m4v", "mov", "mp3", "wav"
                     )
                 }
                 if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
                     selectedFile = chooser.selectedFile
-                    playing = player.mediaPlayer().media().play(chooser.selectedFile.absolutePath)
-                    status = if (playing) "Playing ${chooser.selectedFile.name}" else
-                        "Could not start playback. Check that VLC is installed."
+                    player.open(chooser.selectedFile)
+                    playing = true
+                    status = "Opening ${chooser.selectedFile.name}"
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("OPEN FILE") }
 
             Button(onClick = {
                 if (playing) {
-                    player.mediaPlayer().controls().pause()
+                    player.pause()
                     playing = false
                     status = "Paused"
                 } else if (selectedFile != null) {
-                    player.mediaPlayer().controls().play()
+                    player.play()
                     playing = true
                     status = "Playing ${selectedFile!!.name}"
                 }
             }, enabled = selectedFile != null) { Text(if (playing) "PAUSE" else "PLAY") }
 
             Button(onClick = {
-                player.mediaPlayer().controls().stop()
+                player.stop()
                 playing = false
                 status = "Playback stopped"
             }, enabled = selectedFile != null) { Text("STOP") }
