@@ -18,18 +18,26 @@ data class DraxPlugin(
 )
 
 private val builtInProviderPlugins = listOf(
-    DraxPlugin("youtube", "YouTube", "Search and browse YouTube videos using supported playback.", "1.0.0", "DRAXZIX", "builtin://youtube"),
-    DraxPlugin("archive", "Internet Archive", "Discover and play publicly accessible archive media.", "1.0.0", "DRAXZIX", "builtin://archive"),
-    DraxPlugin("vimeo", "Vimeo", "Browse creative videos through supported Vimeo interfaces.", "1.0.0", "DRAXZIX", "builtin://vimeo"),
-    DraxPlugin("dailymotion", "Dailymotion", "Discover videos through Dailymotion supported services.", "1.0.0", "DRAXZIX", "builtin://dailymotion"),
-    DraxPlugin("peertube", "PeerTube", "Connect to federated PeerTube instances and public videos.", "1.0.0", "DRAXZIX", "builtin://peertube"),
-    DraxPlugin("plex", "Plex", "Connect to your own Plex media library.", "1.0.0", "DRAXZIX", "builtin://plex"),
-    DraxPlugin("jellyfin", "Jellyfin", "Connect to your own Jellyfin media server.", "1.0.0", "DRAXZIX", "builtin://jellyfin"),
-    DraxPlugin("drive", "Google Drive", "Browse video files your Google account permits you to access.", "1.0.0", "DRAXZIX", "builtin://drive")
+    DraxPlugin("archive", "Internet Archive", "Search publicly accessible archive media and open item pages.", "1.0.0", "DRAXZIX", "builtin://archive")
 )
 
 class PluginRepository(context: Context) {
     private val prefs = context.getSharedPreferences("draxzix_plugins", Context.MODE_PRIVATE)
+
+    init {
+        // Migrate older installs away from built-in connector placeholders.
+        val supportedBuiltIns = builtInProviderPlugins.associateBy { it.id }
+        val cleanedCatalog = catalog().filterNot {
+            it.repositoryUrl.startsWith("builtin://") && it.id !in supportedBuiltIns
+        }.toMutableList()
+        builtInProviderPlugins.forEach { provider ->
+            if (cleanedCatalog.none { it.id == provider.id }) cleanedCatalog.add(provider)
+        }
+        write("catalog", cleanedCatalog)
+        write("installed", installed().filterNot {
+            it.repositoryUrl.startsWith("builtin://") && it.id !in supportedBuiltIns
+        })
+    }
     fun installed() = read("installed")
     fun catalog() = read("catalog")
     fun repositories(): List<String> = runCatching {
@@ -156,7 +164,7 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
                                 )
                                 if (plugin.repositoryUrl.startsWith("builtin://")) {
                                     androidx.compose.material3.Text(
-                                        "OFFICIAL CONNECTOR LISTING - PROVIDER IMPLEMENTATION PHASE",
+                                        "OFFICIAL WORKING CONNECTOR",
                                         color = androidx.compose.ui.graphics.Color(0xFF2583FF),
                                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall
                                     )
