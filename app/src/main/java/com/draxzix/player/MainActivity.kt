@@ -418,8 +418,13 @@ private fun DraxzixHome() {
         saveSubtitlePreferences(context, updated)
     }, { showSubtitleSettings = false })
 
-    Column(Modifier.fillMaxSize().background(Background).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(Background)
+            .then(if (isFullscreen) Modifier else Modifier.verticalScroll(rememberScrollState()))
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         if (!isFullscreen) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
@@ -437,8 +442,10 @@ private fun DraxzixHome() {
             }
         }
 
-        Box(Modifier.fillMaxWidth().weight(1f)
-            .background(Panel, RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)),
+        Box(
+            (if (isFullscreen) Modifier.fillMaxWidth().weight(1f)
+             else Modifier.fillMaxWidth().height(260.dp))
+                .background(Panel, RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)),
             contentAlignment = Alignment.Center) {
             if (selectedVideo != null) {
                 Box(Modifier.fillMaxSize()) {
