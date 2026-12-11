@@ -41,6 +41,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.delay
@@ -55,6 +56,117 @@ private val Background = Color(0xFF080B14)
 private val Panel = Color(0xFF111827)
 private val Blue = Color(0xFF2583FF)
 private val Muted = Color(0xFF9AA8BD)
+
+
+private data class SubtitlePreferences(
+    val fontScale: Float = 0.0533f,
+    val textColor: Int = android.graphics.Color.WHITE,
+    val backgroundColor: Int = android.graphics.Color.BLACK,
+    val backgroundOpacity: Float = 0.65f,
+    val edgeType: Int = CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+    val edgeColor: Int = android.graphics.Color.BLACK,
+    val bottomPadding: Float = 0.08f
+)
+
+private fun loadSubtitlePreferences(context: Context): SubtitlePreferences {
+    val prefs = context.getSharedPreferences("draxzix_subtitle_style", Context.MODE_PRIVATE)
+    return SubtitlePreferences(
+        fontScale = prefs.getFloat("fontScale", 0.0533f).coerceIn(0.035f, 0.09f),
+        textColor = prefs.getInt("textColor", android.graphics.Color.WHITE),
+        backgroundColor = prefs.getInt("backgroundColor", android.graphics.Color.BLACK),
+        backgroundOpacity = prefs.getFloat("backgroundOpacity", 0.65f).coerceIn(0f, 1f),
+        edgeType = prefs.getInt("edgeType", CaptionStyleCompat.EDGE_TYPE_OUTLINE)
+            .coerceIn(CaptionStyleCompat.EDGE_TYPE_NONE, CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW),
+        edgeColor = prefs.getInt("edgeColor", android.graphics.Color.BLACK),
+        bottomPadding = prefs.getFloat("bottomPadding", 0.08f).coerceIn(0.02f, 0.30f)
+    )
+}
+
+private fun saveSubtitlePreferences(context: Context, value: SubtitlePreferences) {
+    context.getSharedPreferences("draxzix_subtitle_style", Context.MODE_PRIVATE).edit()
+        .putFloat("fontScale", value.fontScale)
+        .putInt("textColor", value.textColor)
+        .putInt("backgroundColor", value.backgroundColor)
+        .putFloat("backgroundOpacity", value.backgroundOpacity)
+        .putInt("edgeType", value.edgeType)
+        .putInt("edgeColor", value.edgeColor)
+        .putFloat("bottomPadding", value.bottomPadding)
+        .apply()
+}
+
+@Composable
+private fun SubtitleSettingsDialog(
+    preferences: SubtitlePreferences,
+    onPreferencesChange: (SubtitlePreferences) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val textColors = listOf(
+        "White" to android.graphics.Color.WHITE,
+        "Yellow" to android.graphics.Color.YELLOW,
+        "Cyan" to android.graphics.Color.CYAN,
+        "Green" to android.graphics.Color.GREEN
+    )
+    val backgroundColors = listOf(
+        "Black" to android.graphics.Color.BLACK,
+        "Navy" to android.graphics.Color.rgb(8, 18, 40),
+        "Purple" to android.graphics.Color.rgb(55, 25, 75),
+        "Transparent" to android.graphics.Color.TRANSPARENT
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Subtitle appearance", color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("FONT SIZE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Slider(value = preferences.fontScale,
+                    onValueChange = { onPreferencesChange(preferences.copy(fontScale = it)) },
+                    valueRange = 0.035f..0.09f)
+                Text("TEXT COLOR", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    textColors.forEach { (label, color) ->
+                        FilterChip(selected = preferences.textColor == color,
+                            onClick = { onPreferencesChange(preferences.copy(textColor = color)) },
+                            label = { Text(label, fontSize = 10.sp) })
+                    }
+                }
+                Text("BACKGROUND COLOR", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    backgroundColors.forEach { (label, color) ->
+                        FilterChip(selected = preferences.backgroundColor == color,
+                            onClick = { onPreferencesChange(preferences.copy(backgroundColor = color)) },
+                            label = { Text(label, fontSize = 10.sp) })
+                    }
+                }
+                Text("BACKGROUND OPACITY  ${(preferences.backgroundOpacity * 100).toInt()}%",
+                    color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Slider(value = preferences.backgroundOpacity,
+                    onValueChange = { onPreferencesChange(preferences.copy(backgroundOpacity = it)) },
+                    valueRange = 0f..1f)
+                Text("TEXT OUTLINE / SHADOW", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("None" to CaptionStyleCompat.EDGE_TYPE_NONE,
+                        "Outline" to CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                        "Shadow" to CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW).forEach { (label, edge) ->
+                        FilterChip(selected = preferences.edgeType == edge,
+                            onClick = { onPreferencesChange(preferences.copy(edgeType = edge)) },
+                            label = { Text(label, fontSize = 10.sp) })
+                    }
+                }
+                Text("VERTICAL POSITION", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Slider(value = preferences.bottomPadding,
+                    onValueChange = { onPreferencesChange(preferences.copy(bottomPadding = it)) },
+                    valueRange = 0.02f..0.30f)
+                Text("Move the slider to raise or lower subtitles.", color = Muted, fontSize = 10.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("DONE", color = Blue) } },
+        dismissButton = { TextButton(onClick = { onPreferencesChange(SubtitlePreferences()) }) { Text("RESET", color = Muted) } }
+    )
+}
 
 private data class WatchEntry(
     val uri: String, val title: String, val positionMs: Long,
@@ -140,6 +252,8 @@ private fun DraxzixHome() {
     var showResizeMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
+    var showSubtitleSettings by remember { mutableStateOf(false) }
+    var subtitlePreferences by remember { mutableStateOf(loadSubtitlePreferences(context)) }
     var sleepTimerLabel by remember { mutableStateOf("SLEEP TIMER") }
     val coroutineScope = rememberCoroutineScope()
     var sleepTimerJob by remember { mutableStateOf<Job?>(null) }
@@ -299,6 +413,10 @@ private fun DraxzixHome() {
     }
 
     if (showPluginStore) PluginStoreDialog(onDismiss = { showPluginStore = false })
+    if (showSubtitleSettings) SubtitleSettingsDialog(subtitlePreferences, { updated ->
+        subtitlePreferences = updated
+        saveSubtitlePreferences(context, updated)
+    }, { showSubtitleSettings = false })
 
     Column(Modifier.fillMaxSize().background(Background).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -331,10 +449,47 @@ private fun DraxzixHome() {
                                 view.useController = false
                                 view.resizeMode = resizeMode
                                 view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                                view.subtitleView?.apply {
+                                    setStyle(CaptionStyleCompat(
+                                    subtitlePreferences.textColor,
+                                    android.graphics.Color.argb(
+                                        (subtitlePreferences.backgroundOpacity * 255).toInt(),
+                                        android.graphics.Color.red(subtitlePreferences.backgroundColor),
+                                        android.graphics.Color.green(subtitlePreferences.backgroundColor),
+                                        android.graphics.Color.blue(subtitlePreferences.backgroundColor)
+                                    ),
+                                    android.graphics.Color.TRANSPARENT,
+                                    subtitlePreferences.edgeType,
+                                    subtitlePreferences.edgeColor,
+                                    android.graphics.Typeface.DEFAULT
+                                ))
+                                setFractionalTextSize(subtitlePreferences.fontScale)
+                                setBottomPaddingFraction(subtitlePreferences.bottomPadding)
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        update = { view -> view.player = player; view.resizeMode = resizeMode }
+                        update = { view ->
+                            view.player = player
+                            view.resizeMode = resizeMode
+                            view.subtitleView?.apply {
+                                setStyle(CaptionStyleCompat(
+                                    subtitlePreferences.textColor,
+                                    android.graphics.Color.argb(
+                                        (subtitlePreferences.backgroundOpacity * 255).toInt(),
+                                        android.graphics.Color.red(subtitlePreferences.backgroundColor),
+                                        android.graphics.Color.green(subtitlePreferences.backgroundColor),
+                                        android.graphics.Color.blue(subtitlePreferences.backgroundColor)
+                                    ),
+                                    android.graphics.Color.TRANSPARENT,
+                                    subtitlePreferences.edgeType,
+                                    subtitlePreferences.edgeColor,
+                                    android.graphics.Typeface.DEFAULT
+                                ))
+                                setFractionalTextSize(subtitlePreferences.fontScale)
+                                setBottomPaddingFraction(subtitlePreferences.bottomPadding)
+                            }
+                        }
                     )
                     Box(Modifier.fillMaxSize()
                         .pointerInput(player, activity) {
@@ -488,6 +643,15 @@ private fun DraxzixHome() {
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) { Text("SUBTITLES", fontSize = 11.sp, color = Color.White) }
+                    }
+                    OutlinedButton(
+                        onClick = { showSubtitleSettings = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = Blue)
+                        Spacer(Modifier.width(6.dp))
+                        Text("CUSTOMIZE SUBTITLES", fontSize = 11.sp, color = Color.White)
                     }
                     OutlinedButton(
                         onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip")) },
