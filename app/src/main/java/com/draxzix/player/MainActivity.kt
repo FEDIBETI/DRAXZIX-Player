@@ -34,6 +34,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.delay
@@ -121,6 +122,10 @@ private fun DraxzixHome() {
     var isFastForwarding by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var showSpeedMenu by remember { mutableStateOf(false) }
+    var showResizeMenu by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
@@ -263,11 +268,12 @@ private fun DraxzixHome() {
                             PlayerView(viewContext).also { view ->
                                 view.player = player
                                 view.useController = false
+                                view.resizeMode = resizeMode
                                 view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
-                        update = { view -> view.player = player }
+                        update = { view -> view.player = player; view.resizeMode = resizeMode }
                     )
                     Box(Modifier.fillMaxSize().pointerInput(player) {
                         detectTapGestures(
@@ -288,7 +294,7 @@ private fun DraxzixHome() {
                             onPress = {
                                 try { tryAwaitRelease() } finally {
                                     if (isFastForwarding) {
-                                        player.setPlaybackSpeed(1f); isFastForwarding = false
+                                        player.setPlaybackSpeed(playbackSpeed); isFastForwarding = false
                                     }
                                 }
                             }
@@ -381,6 +387,42 @@ private fun DraxzixHome() {
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) { Text("SUBTITLES", fontSize = 11.sp, color = Color.White) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { showSpeedMenu = true },
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                Text("SPEED  ${playbackSpeed}×", fontSize = 11.sp, color = Color.White)
+                            }
+                            DropdownMenu(expanded = showSpeedMenu, onDismissRequest = { showSpeedMenu = false }) {
+                                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                                    DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
+                                        playbackSpeed = speed
+                                        player.setPlaybackSpeed(speed)
+                                        showSpeedMenu = false
+                                    })
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { showResizeMenu = true },
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                Text("SCREEN FIT", fontSize = 11.sp, color = Color.White)
+                            }
+                            DropdownMenu(expanded = showResizeMenu, onDismissRequest = { showResizeMenu = false }) {
+                                listOf(
+                                    "Fit" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                                    "Fill" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                                    "Zoom" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                                    "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
+                                ).forEach { (label, mode) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                                        resizeMode = mode
+                                        showResizeMenu = false
+                                    })
+                                }
+                            }
+                        }
                     }
                 }
             }
