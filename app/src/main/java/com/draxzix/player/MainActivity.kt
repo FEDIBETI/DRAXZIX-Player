@@ -1,5 +1,7 @@
 package com.draxzix.player
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
@@ -49,6 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -79,10 +86,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun DraxzixHome() {
     val context = LocalContext.current
+    val activity = context as? Activity
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isFastForwarding by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
+    var isFullscreen by remember { mutableStateOf(false) }
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
@@ -101,6 +110,33 @@ private fun DraxzixHome() {
     }
 
     val player = remember { ExoPlayer.Builder(context).build() }
+
+    LaunchedEffect(isFullscreen) {
+        val window = activity?.window ?: return@LaunchedEffect
+        WindowCompat.setDecorFitsSystemWindows(window, !isFullscreen)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (isFullscreen) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.let {
+                WindowCompat.setDecorFitsSystemWindows(it.window, true)
+                WindowInsetsControllerCompat(it.window, it.window.decorView)
+                    .show(WindowInsetsCompat.Type.systemBars())
+                it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
     LaunchedEffect(selectedVideo) {
         selectedVideo?.let {
             player.setMediaItem(MediaItem.fromUri(it))
@@ -126,16 +162,18 @@ private fun DraxzixHome() {
         Modifier.fillMaxSize().background(Background).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        if (!isFullscreen) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
         }
 
         Box(
             Modifier.fillMaxWidth().weight(1f)
-                .background(Panel, RoundedCornerShape(22.dp)),
+                .background(Panel, RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (selectedVideo != null) {
@@ -152,7 +190,6 @@ private fun DraxzixHome() {
                         update = { it.player = player }
                     )
 
-                    // Gesture layer: double-tap either side to seek; hold the right side for 2x.
                     Box(
                         Modifier.fillMaxSize().pointerInput(player) {
                             detectTapGestures(
@@ -188,6 +225,21 @@ private fun DraxzixHome() {
                     )
 
                     if (controlsVisible) {
+                        IconButton(
+                            onClick = { isFullscreen = !isFullscreen },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .background(Color(0xB8000000), RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                if (isFullscreen) Icons.Default.FullscreenExit
+                                else Icons.Default.Fullscreen,
+                                contentDescription = if (isFullscreen) "Exit fullscreen"
+                                else "Enter fullscreen",
+                                tint = Color.White
+                            )
+                        }
+
                         Column(
                             Modifier.align(Alignment.BottomCenter)
                                 .fillMaxWidth()
@@ -196,7 +248,7 @@ private fun DraxzixHome() {
                         ) {
                             Slider(
                                 value = (seekPreview ?: position.toFloat())
-                                    .coerceIn(0f, (duration.coerceAtLeast(1L)).toFloat()),
+                                    .coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
                                 onValueChange = { seekPreview = it },
                                 onValueChangeFinished = {
                                     seekPreview?.let { player.seekTo(it.toLong()) }
@@ -272,34 +324,36 @@ private fun DraxzixHome() {
             }
         }
 
-        Column(
-            Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(if (selectedVideo == null) "READY TO PLAY" else "NOW PLAYING",
-                color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp)
-            Text(selectedVideo?.lastPathSegment ?: "No video selected",
-                color = Color.White, fontSize = 14.sp, maxLines = 1)
-            Button(
-                onClick = { picker.launch(arrayOf("video/*")) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Blue, contentColor = Color.White
-                )
+        if (!isFullscreen) {
+            Column(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Default.FolderOpen, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text("OPEN VIDEO", fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp)
+                Text(if (selectedVideo == null) "READY TO PLAY" else "NOW PLAYING",
+                    color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp)
+                Text(selectedVideo?.lastPathSegment ?: "No video selected",
+                    color = Color.White, fontSize = 14.sp, maxLines = 1)
+                Button(
+                    onClick = { picker.launch(arrayOf("video/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Blue, contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("OPEN VIDEO", fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp)
+                }
             }
-        }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Text("BUILT FOR YOUR MEDIA", color = Color(0xFF53627A),
-                fontSize = 10.sp, letterSpacing = 2.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Text("BUILT FOR YOUR MEDIA", color = Color(0xFF53627A),
+                    fontSize = 10.sp, letterSpacing = 2.sp)
+            }
         }
     }
 }
