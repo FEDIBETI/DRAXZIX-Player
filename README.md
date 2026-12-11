@@ -1,6 +1,6 @@
 # DRAXZIX Player
 
-**DRAXZIX Player — V1.0.0 Stable (Eclipse Edition)** is an Android video player with a dark Eclipse interface, electric-blue accents, and a feature-rich local playback experience.
+**DRAXZIX Player — V1.1.0 Development (Eclipse Edition)** is an Android video player with a dark Eclipse interface, electric-blue accents, and a feature-rich local playback experience.
 
 ## V1.0.0 features
 
@@ -20,7 +20,7 @@
 - Sleep timer
 - Eclipse Edition interface and app icon
 
-## Plugin platform
+## Automatic updates\n\n- Checks the latest stable GitHub Release shortly after app launch.\n- Compares the release tag with the installed app version and ignores drafts and pre-releases.\n- Shows an in-app update dialog with release notes when a newer version is available.\n- Includes a manual **Check for Updates** action.\n- Opens the official GitHub APK asset (or release page when no APK is attached) for user-approved download and installation. Android still requires the user to approve APK installation.\n\nThe updater requires a published, non-draft, non-prerelease GitHub Release with a version tag such as `v1.1.1`.\n\n## Plugin platform
 
 V1.0.0 includes the Plugin Store foundation:
 
