@@ -254,6 +254,7 @@ private fun DraxzixHome() {
     var showResizeMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
+    var showDiscover by remember { mutableStateOf(false) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
     var subtitlePreferences by remember { mutableStateOf(loadSubtitlePreferences(context)) }
     var sleepTimerLabel by remember { mutableStateOf("SLEEP TIMER") }
@@ -420,6 +421,12 @@ private fun DraxzixHome() {
         saveSubtitlePreferences(context, updated)
     }, { showSubtitleSettings = false })
 
+    if (showDiscover && !isFullscreen) {
+        DiscoverCatalogScreen(
+            onBack = { showDiscover = false },
+            onOpenPluginBrowser = { showDiscover = false; showPluginStore = true }
+        )
+    } else {
     Column(
         Modifier.fillMaxSize()
             .background(Background)
@@ -440,7 +447,16 @@ private fun DraxzixHome() {
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Icon(Icons.Default.Extension, contentDescription = null, tint = Blue)
                 Spacer(Modifier.width(6.dp))
-                Text("PLUGIN STORE", color = Color.White)
+                Text("PLUGIN BROWSER", color = Color.White)
+            }
+        }
+
+        if (!isFullscreen) {
+            OutlinedButton(onClick = { showDiscover = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Explore, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("DISCOVER", color = Color.White)
             }
         }
 
@@ -774,5 +790,6 @@ private fun DraxzixHome() {
                 Text("BUILT FOR YOUR MEDIA", color = Color(0xFF53627A), fontSize = 10.sp, letterSpacing = 2.sp)
             }
         }
+    }
     }
 }
