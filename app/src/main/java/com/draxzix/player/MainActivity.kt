@@ -1,6 +1,7 @@
 package com.draxzix.player
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
@@ -10,40 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +34,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
 
@@ -69,14 +44,53 @@ private val Panel = Color(0xFF111827)
 private val Blue = Color(0xFF2583FF)
 private val Muted = Color(0xFF9AA8BD)
 
+private data class WatchEntry(
+    val uri: String, val title: String, val positionMs: Long,
+    val durationMs: Long, val completed: Boolean = false
+)
+
+private fun loadWatchEntries(context: Context): List<WatchEntry> {
+    val raw = context.getSharedPreferences("draxzix_watch_progress", Context.MODE_PRIVATE)
+        .getString("entries", "[]") ?: "[]"
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            WatchEntry(item.optString("uri"), item.optString("title", "Untitled video"),
+                item.optLong("positionMs"), item.optLong("durationMs"),
+                item.optBoolean("completed")).takeIf { it.uri.isNotBlank() }
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun saveWatchEntries(context: Context, entries: List<WatchEntry>) {
+    val array = JSONArray()
+    entries.forEach { entry ->
+        array.put(JSONObject().apply {
+            put("uri", entry.uri); put("title", entry.title)
+            put("positionMs", entry.positionMs); put("durationMs", entry.durationMs)
+            put("completed", entry.completed)
+        })
+    }
+    context.getSharedPreferences("draxzix_watch_progress", Context.MODE_PRIVATE)
+        .edit().putString("entries", array.toString()).apply()
+}
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%02d:%02d".format(minutes, seconds)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Surface(Modifier.fillMaxSize(), color = Background) {
-                    DraxzixHome()
-                }
+                Surface(Modifier.fillMaxSize(), color = Background) { DraxzixHome() }
             }
         }
     }
@@ -88,6 +102,7 @@ private fun DraxzixHome() {
     val context = LocalContext.current
     val activity = context as? Activity
     var selectedVideo by remember { mutableStateOf<Uri?>(null) }
+    var selectedTitle by remember { mutableStateOf("") }
     var controlsVisible by remember { mutableStateOf(true) }
     var isFastForwarding by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -95,21 +110,22 @@ private fun DraxzixHome() {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
+    var watchEntries by remember { mutableStateOf(loadWatchEntries(context)) }
+    var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
+    val latestEntries = rememberUpdatedState(watchEntries)
+    val player = remember { ExoPlayer.Builder(context).build() }
 
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        selectedVideo = uri
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             }
+            selectedTitle = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected video"
+            selectedVideo = uri
         }
     }
-
-    val player = remember { ExoPlayer.Builder(context).build() }
 
     LaunchedEffect(isFullscreen) {
         val window = activity?.window ?: return@LaunchedEffect
@@ -117,8 +133,7 @@ private fun DraxzixHome() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         if (isFullscreen) {
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
@@ -138,30 +153,83 @@ private fun DraxzixHome() {
     }
 
     LaunchedEffect(selectedVideo) {
-        selectedVideo?.let {
-            player.setMediaItem(MediaItem.fromUri(it))
+        val uri = selectedVideo
+        if (uri == null) player.clearMediaItems()
+        else {
+            player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
-            player.playWhenReady = true
-            controlsVisible = true
-        } ?: player.clearMediaItems()
-    }
-    DisposableEffect(player) {
-        onDispose { player.release() }
+            val saved = watchEntries.firstOrNull { it.uri == uri.toString() && !it.completed }
+            if (saved != null && saved.positionMs > 5_000L) {
+                player.pause()
+                resumePrompt = saved
+            } else {
+                player.playWhenReady = true
+                controlsVisible = true
+            }
+        }
     }
 
     LaunchedEffect(player) {
+        var lastSavedAt = 0L
         while (true) {
             position = player.currentPosition.coerceAtLeast(0L)
             duration = player.duration.takeIf { it > 0L } ?: 0L
             isPlaying = player.isPlaying
-            delay(250)
+            if (selectedVideo != null && duration > 0L &&
+                System.currentTimeMillis() - lastSavedAt >= 2_000L
+            ) {
+                val finished = position >= (duration * 0.95f).toLong()
+                val entry = WatchEntry(selectedVideo.toString(),
+                    selectedTitle.ifBlank { "Untitled video" },
+                    if (finished) duration else position, duration, finished)
+                watchEntries = (watchEntries.filterNot { it.uri == entry.uri } + entry)
+                    .sortedByDescending { it.positionMs }
+                saveWatchEntries(context, watchEntries)
+                lastSavedAt = System.currentTimeMillis()
+            }
+            delay(500)
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().background(Background).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    DisposableEffect(player) {
+        onDispose {
+            val uri = selectedVideo
+            val total = player.duration.takeIf { it > 0L } ?: 0L
+            val current = player.currentPosition.coerceAtLeast(0L)
+            if (uri != null && total > 0L) {
+                val finished = current >= (total * 0.95f).toLong()
+                val entry = WatchEntry(uri.toString(), selectedTitle,
+                    if (finished) total else current, total, finished)
+                saveWatchEntries(context, latestEntries.value.filterNot { it.uri == entry.uri } + entry)
+            }
+            player.release()
+        }
+    }
+
+    resumePrompt?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { resumePrompt = null; player.play() },
+            containerColor = Panel,
+            title = { Text("Continue watching?", color = Color.White) },
+            text = { Text("Resume " + entry.title + " from " + formatTime(entry.positionMs) +
+                " or start from the beginning.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    player.seekTo(entry.positionMs); player.play()
+                    resumePrompt = null; controlsVisible = true
+                }) { Text("RESUME", color = Blue) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    player.seekTo(0L); player.play()
+                    resumePrompt = null; controlsVisible = true
+                }) { Text("START OVER", color = Muted) }
+            }
+        )
+    }
+
+    Column(Modifier.fillMaxSize().background(Background).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!isFullscreen) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
@@ -171,198 +239,154 @@ private fun DraxzixHome() {
             }
         }
 
-        Box(
-            Modifier.fillMaxWidth().weight(1f)
-                .background(Panel, RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(Modifier.fillMaxWidth().weight(1f)
+            .background(Panel, RoundedCornerShape(if (isFullscreen) 0.dp else 22.dp)),
+            contentAlignment = Alignment.Center) {
             if (selectedVideo != null) {
                 Box(Modifier.fillMaxSize()) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { viewContext ->
-                            PlayerView(viewContext).apply {
-                                this.player = player
-                                useController = false
-                                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                            }
-                        },
-                        update = { it.player = player }
-                    )
-
-                    Box(
-                        Modifier.fillMaxSize().pointerInput(player) {
-                            detectTapGestures(
-                                onDoubleTap = { offset ->
-                                    val current = player.currentPosition.coerceAtLeast(0L)
-                                    val total = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                                    if (offset.x < size.width / 2f) {
-                                        player.seekTo(max(0L, current - 10_000L))
-                                    } else {
-                                        player.seekTo(min(total, current + 10_000L))
-                                    }
-                                    controlsVisible = true
-                                },
-                                onTap = { controlsVisible = !controlsVisible },
-                                onLongPress = { offset ->
-                                    if (offset.x >= size.width * 0.55f) {
-                                        player.setPlaybackSpeed(2f)
-                                        isFastForwarding = true
-                                    }
-                                },
-                                onPress = {
-                                    try {
-                                        tryAwaitRelease()
-                                    } finally {
-                                        if (isFastForwarding) {
-                                            player.setPlaybackSpeed(1f)
-                                            isFastForwarding = false
-                                        }
+                    AndroidView(Modifier.fillMaxSize(), factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            player = this@DraxzixHome.player
+                            useController = false
+                            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        }
+                    }, update = { it.player = player })
+                    Box(Modifier.fillMaxSize().pointerInput(player) {
+                        detectTapGestures(
+                            onDoubleTap = { offset ->
+                                val current = player.currentPosition.coerceAtLeast(0L)
+                                val total = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                                if (offset.x < size.width / 2f)
+                                    player.seekTo(max(0L, current - 10_000L))
+                                else player.seekTo(min(total, current + 10_000L))
+                                controlsVisible = true
+                            },
+                            onTap = { controlsVisible = !controlsVisible },
+                            onLongPress = { offset ->
+                                if (offset.x >= size.width * 0.55f) {
+                                    player.setPlaybackSpeed(2f); isFastForwarding = true
+                                }
+                            },
+                            onPress = {
+                                try { tryAwaitRelease() } finally {
+                                    if (isFastForwarding) {
+                                        player.setPlaybackSpeed(1f); isFastForwarding = false
                                     }
                                 }
-                            )
-                        }
-                    )
-
+                            }
+                        )
+                    })
                     if (controlsVisible) {
-                        IconButton(
-                            onClick = { isFullscreen = !isFullscreen },
-                            modifier = Modifier.align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .background(Color(0xB8000000), RoundedCornerShape(12.dp))
-                        ) {
-                            Icon(
-                                if (isFullscreen) Icons.Default.FullscreenExit
-                                else Icons.Default.Fullscreen,
-                                contentDescription = if (isFullscreen) "Exit fullscreen"
-                                else "Enter fullscreen",
-                                tint = Color.White
-                            )
+                        IconButton(onClick = { isFullscreen = !isFullscreen },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                                .background(Color(0xB8000000), RoundedCornerShape(12.dp))) {
+                            Icon(if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                contentDescription = "Toggle fullscreen", tint = Color.White)
                         }
-
-                        Column(
-                            Modifier.align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color(0xB8000000))
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Slider(
-                                value = (seekPreview ?: position.toFloat())
-                                    .coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
+                        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(Color(0xB8000000)).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Slider(value = (seekPreview ?: position.toFloat())
+                                .coerceIn(0f, duration.coerceAtLeast(1L).toFloat()),
                                 onValueChange = { seekPreview = it },
                                 onValueChangeFinished = {
-                                    seekPreview?.let { player.seekTo(it.toLong()) }
-                                    seekPreview = null
-                                },
-                                valueRange = 0f..duration.coerceAtLeast(1L).toFloat()
-                            )
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                IconButton(onClick = {
-                                    player.seekTo(max(0L, player.currentPosition - 10_000L))
-                                }) {
-                                    Icon(Icons.Default.Replay10, "Rewind 10 seconds",
-                                        tint = Color.White)
+                                    seekPreview?.let { player.seekTo(it.toLong()) }; seekPreview = null
+                                }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat())
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                IconButton(onClick = { player.seekTo(max(0L, player.currentPosition - 10_000L)) }) {
+                                    Icon(Icons.Default.Replay10, "Rewind 10 seconds", tint = Color.White)
                                 }
-                                IconButton(onClick = {
-                                    if (player.isPlaying) player.pause() else player.play()
-                                }) {
-                                    Icon(
-                                        if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        if (isPlaying) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(32.dp)
-                                    )
+                                IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) {
+                                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        if (isPlaying) "Pause" else "Play", tint = Color.White,
+                                        modifier = Modifier.size(32.dp))
                                 }
                                 IconButton(onClick = {
                                     val total = player.duration.takeIf { it > 0L } ?: player.currentPosition
                                     player.seekTo(min(total, player.currentPosition + 10_000L))
-                                }) {
-                                    Icon(Icons.Default.Forward10, "Forward 10 seconds",
-                                        tint = Color.White)
-                                }
+                                }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
                             }
-                            Row(Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(formatTime(seekPreview?.toLong() ?: position),
-                                    color = Color.White, fontSize = 11.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime(seekPreview?.toLong() ?: position), color = Color.White, fontSize = 11.sp)
                                 Text(formatTime(duration), color = Muted, fontSize = 11.sp)
                             }
                         }
                     }
-
-                    if (isFastForwarding) {
-                        Text(
-                            "2.0×  FAST",
-                            Modifier.align(Alignment.Center)
-                                .background(Color(0xCC101827), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp
-                        )
-                    }
+                    if (isFastForwarding) Text("2.0×  FAST",
+                        Modifier.align(Alignment.Center).background(Color(0xCC101827), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier.size(68.dp).background(
-                            Color(0xFF172B49), RoundedCornerShape(22.dp)
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.PlayArrow, null, tint = Blue,
-                            modifier = Modifier.size(42.dp))
+                    Box(Modifier.size(68.dp).background(Color(0xFF172B49), RoundedCornerShape(22.dp)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PlayArrow, null, tint = Blue, modifier = Modifier.size(42.dp))
                     }
                     Text("Your next video starts here", color = Color.White,
                         fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text("Choose a video to begin playback", color = Muted,
-                        fontSize = 13.sp)
+                    Text("Choose a video to begin playback", color = Muted, fontSize = 13.sp)
                 }
             }
         }
 
         if (!isFullscreen) {
-            Column(
-                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (selectedVideo == null) "READY TO PLAY" else "NOW PLAYING",
-                    color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp)
-                Text(selectedVideo?.lastPathSegment ?: "No video selected",
-                    color = Color.White, fontSize = 14.sp, maxLines = 1)
-                Button(
-                    onClick = { picker.launch(arrayOf("video/*")) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Blue, contentColor = Color.White
-                    )
-                ) {
+                    color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text(selectedTitle.ifBlank { "No video selected" }, color = Color.White,
+                    fontSize = 14.sp, maxLines = 1)
+                Button(onClick = { picker.launch(arrayOf("video/*")) },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text("OPEN VIDEO", fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp)
+                    Text("OPEN VIDEO", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
             }
 
+            val continueItems = watchEntries.filter { !it.completed && it.positionMs > 0L }
+                .sortedByDescending { it.positionMs }
+            if (continueItems.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("CONTINUE WATCHING", color = Color.White,
+                        fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 1.sp)
+                    continueItems.take(3).forEach { entry ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(entry.title, color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                    Text(formatTime(entry.positionMs) + " / " + formatTime(entry.durationMs),
+                                        color = Muted, fontSize = 10.sp)
+                                }
+                                TextButton(onClick = {
+                                    selectedTitle = entry.title; selectedVideo = Uri.parse(entry.uri)
+                                }) { Text("RESUME", color = Blue) }
+                                IconButton(onClick = {
+                                    watchEntries = watchEntries.filterNot { it.uri == entry.uri }
+                                    saveWatchEntries(context, watchEntries)
+                                }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.Close, "Remove from Continue Watching",
+                                        tint = Muted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            val progress = if (entry.durationMs > 0L)
+                                (entry.positionMs.toFloat() / entry.durationMs).coerceIn(0f, 1f) else 0f
+                            Box(Modifier.fillMaxWidth().height(4.dp)
+                                .background(Color(0xFF273449), RoundedCornerShape(4.dp))) {
+                                Box(Modifier.fillMaxWidth(progress).height(4.dp)
+                                    .background(Blue, RoundedCornerShape(4.dp)))
+                            }
+                        }
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Text("BUILT FOR YOUR MEDIA", color = Color(0xFF53627A),
-                    fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("BUILT FOR YOUR MEDIA", color = Color(0xFF53627A), fontSize = 10.sp, letterSpacing = 2.sp)
             }
         }
     }
-}
-
-private fun formatTime(milliseconds: Long): String {
-    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
-    else "%02d:%02d".format(minutes, seconds)
 }
