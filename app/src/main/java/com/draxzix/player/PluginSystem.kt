@@ -17,6 +17,17 @@ data class DraxPlugin(
     val enabled: Boolean = true, val installed: Boolean = false
 )
 
+private val builtInProviderPlugins = listOf(
+    DraxPlugin("youtube", "YouTube", "Search and browse YouTube videos using supported playback.", "1.0.0", "DRAXZIX", "builtin://youtube"),
+    DraxPlugin("archive", "Internet Archive", "Discover and play publicly accessible archive media.", "1.0.0", "DRAXZIX", "builtin://archive"),
+    DraxPlugin("vimeo", "Vimeo", "Browse creative videos through supported Vimeo interfaces.", "1.0.0", "DRAXZIX", "builtin://vimeo"),
+    DraxPlugin("dailymotion", "Dailymotion", "Discover videos through Dailymotion supported services.", "1.0.0", "DRAXZIX", "builtin://dailymotion"),
+    DraxPlugin("peertube", "PeerTube", "Connect to federated PeerTube instances and public videos.", "1.0.0", "DRAXZIX", "builtin://peertube"),
+    DraxPlugin("plex", "Plex", "Connect to your own Plex media library.", "1.0.0", "DRAXZIX", "builtin://plex"),
+    DraxPlugin("jellyfin", "Jellyfin", "Connect to your own Jellyfin media server.", "1.0.0", "DRAXZIX", "builtin://jellyfin"),
+    DraxPlugin("drive", "Google Drive", "Browse video files your Google account permits you to access.", "1.0.0", "DRAXZIX", "builtin://drive")
+)
+
 class PluginRepository(context: Context) {
     private val prefs = context.getSharedPreferences("draxzix_plugins", Context.MODE_PRIVATE)
     fun installed() = read("installed")
@@ -81,7 +92,7 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
     val store = androidx.compose.runtime.remember { PluginRepository(context) }
     var tab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var installed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(store.installed()) }
-    var catalog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(store.catalog()) }
+    var catalog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(store.catalog().ifEmpty { builtInProviderPlugins.also { store.replaceCatalog(it) } }) }
     var repositories by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(store.repositories()) }
     var repositoryUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -143,6 +154,13 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
                                     color = androidx.compose.ui.graphics.Color(0xFF9AA8BD),
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall
                                 )
+                                if (plugin.repositoryUrl.startsWith("builtin://")) {
+                                    androidx.compose.material3.Text(
+                                        "OFFICIAL CONNECTOR LISTING - PROVIDER IMPLEMENTATION PHASE",
+                                        color = androidx.compose.ui.graphics.Color(0xFF2583FF),
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                                    )
+                                }
                                 androidx.compose.material3.TextButton(
                                     enabled = !exists,
                                     onClick = {
