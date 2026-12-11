@@ -139,6 +139,7 @@ private fun DraxzixHome() {
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showResizeMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
+    var showPluginStore by remember { mutableStateOf(false) }
     var sleepTimerLabel by remember { mutableStateOf("SLEEP TIMER") }
     val coroutineScope = rememberCoroutineScope()
     var sleepTimerJob by remember { mutableStateOf<Job?>(null) }
@@ -297,6 +298,8 @@ private fun DraxzixHome() {
         )
     }
 
+    if (showPluginStore) PluginStoreDialog(onDismiss = { showPluginStore = false })
+
     Column(Modifier.fillMaxSize().background(Background).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!isFullscreen) {
@@ -305,6 +308,14 @@ private fun DraxzixHome() {
                     fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                 Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+        }
+        if (!isFullscreen) {
+            OutlinedButton(onClick = { showPluginStore = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Extension, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("PLUGIN STORE", color = Color.White)
             }
         }
 
