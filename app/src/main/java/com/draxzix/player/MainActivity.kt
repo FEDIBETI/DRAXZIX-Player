@@ -397,11 +397,6 @@ private fun DraxzixHome() {
                                     contentDescription = "Toggle fullscreen", tint = Color.White)
                             }
                         }
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                                .background(Color(0xB8000000), RoundedCornerShape(12.dp))) {
-                            Icon(if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                                contentDescription = "Toggle fullscreen", tint = Color.White)
-                        }
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                             .background(Color(0xB8000000)).padding(horizontal = 12.dp, vertical = 8.dp)) {
                             Slider(value = (seekPreview ?: position.toFloat())
