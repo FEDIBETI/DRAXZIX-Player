@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -149,6 +150,40 @@ private fun DraxzixHome() {
             }
             selectedTitle = displayName(context, uri)
             selectedVideo = uri
+        }
+    }
+    val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { subtitleUri ->
+        if (subtitleUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    subtitleUri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+                val extension = displayName(context, subtitleUri).substringAfterLast('.', "").lowercase()
+                val mimeType = when (extension) {
+                    "srt" -> MimeTypes.APPLICATION_SUBRIP
+                    "vtt" -> MimeTypes.TEXT_VTT
+                    else -> error("Choose an SRT or WebVTT subtitle file.")
+                }
+                val videoUri = selectedVideo ?: error("Open a video first.")
+                val resumeAt = player.currentPosition.coerceAtLeast(0L)
+                val subtitle = MediaItem.SubtitleConfiguration.Builder(subtitleUri)
+                    .setMimeType(mimeType)
+                    .setLanguage("und")
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+                val mediaItem = MediaItem.Builder()
+                    .setUri(videoUri)
+                    .setSubtitleConfigurations(listOf(subtitle))
+                    .build()
+                player.setMediaItem(mediaItem, resumeAt)
+                player.prepare()
+                player.playWhenReady = true
+                controlsVisible = true
+            }.onFailure { error ->
+                android.widget.Toast.makeText(context,
+                    error.message ?: "Unable to load subtitle file.", android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 
@@ -416,6 +451,11 @@ private fun DraxzixHome() {
                             shape = RoundedCornerShape(12.dp)
                         ) { Text("SUBTITLES", fontSize = 11.sp, color = Color.White) }
                     }
+                    OutlinedButton(
+                        onClick = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip")) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("LOAD EXTERNAL SUBTITLE (.SRT / .VTT)", fontSize = 11.sp, color = Color.White) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
                             OutlinedButton(onClick = { showSpeedMenu = true },
