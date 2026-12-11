@@ -30,10 +30,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -360,6 +362,26 @@ private fun DraxzixHome() {
                     Icon(Icons.Default.FolderOpen, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
                     Text("OPEN VIDEO", fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+                if (selectedVideo != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                TrackSelectionDialogBuilder(context, "Audio track", player, C.TRACK_TYPE_AUDIO)
+                                    .setShowDisableOption(false).build().show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("AUDIO TRACKS", fontSize = 11.sp, color = Color.White) }
+                        OutlinedButton(
+                            onClick = {
+                                TrackSelectionDialogBuilder(context, "Subtitles", player, C.TRACK_TYPE_TEXT)
+                                    .setShowDisableOption(true).build().show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("SUBTITLES", fontSize = 11.sp, color = Color.White) }
+                    }
                 }
             }
 
