@@ -424,7 +424,9 @@ private fun DraxzixHome() {
     if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
             onBack = { showDiscover = false },
-            onOpenPluginBrowser = { showDiscover = false; showPluginStore = true }
+            onOpenPluginBrowser = { showDiscover = false; showPluginStore = true },
+            installedProviderIds = PluginRepository(context).installed()
+                .filter { it.enabled }.map { it.id }.toSet()
         )
     } else {
     Column(
