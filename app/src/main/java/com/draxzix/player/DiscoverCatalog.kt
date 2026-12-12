@@ -61,6 +61,7 @@ private val discoverProviders = listOf(
 fun DiscoverCatalogScreen(
     onBack: () -> Unit,
     onOpenPluginBrowser: () -> Unit,
+    onPlayMedia: (String, String) -> Unit,
     installedProviderIds: Set<String> = emptySet(),
     items: List<DiscoverItem> = emptyList()
 ) {
@@ -70,6 +71,9 @@ fun DiscoverCatalogScreen(
     var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var resolvingItemId by remember { mutableStateOf<String?>(null) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
+    val playbackScope = rememberCoroutineScope()
     val context = LocalContext.current
     val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
@@ -291,12 +295,35 @@ fun DiscoverCatalogScreen(
                                     "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
                                     color = DiscoverBlue, fontSize = 10.sp
                                 )
-                                if (item.playbackUri != null) {
-                                    TextButton(onClick = {
-                                        runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.playbackUri)))
+                                if (item.providerId == "archive" && item.id.startsWith("archive:")) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(enabled = resolvingItemId != item.id, onClick = {
+                                            playbackError = null
+                                            resolvingItemId = item.id
+                                            playbackScope.launch {
+                                                try {
+                                                    val identifier = item.id.removePrefix("archive:")
+                                                    val mediaUrl = resolveInternetArchiveMedia(identifier)
+                                                    onPlayMedia(mediaUrl, item.title)
+                                                } catch (error: Exception) {
+                                                    playbackError = error.message ?: "No supported video file was found."
+                                                } finally {
+                                                    resolvingItemId = null
+                                                }
+                                            }
+                                        }) {
+                                            Text(if (resolvingItemId == item.id) "PREPARING…" else "PLAY IN DRAXZIX",
+                                                color = DiscoverBlue, fontSize = 10.sp)
                                         }
-                                    }) { Text("VIEW ON INTERNET ARCHIVE", color = DiscoverBlue, fontSize = 10.sp) }
+                                        if (item.playbackUri != null) {
+                                            TextButton(onClick = {
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.playbackUri))) }
+                                            }) { Text("VIEW ITEM", color = DiscoverMuted, fontSize = 10.sp) }
+                                        }
+                                    }
+                                }
+                                playbackError?.let { message ->
+                                    Text(message, color = Color(0xFFFF8A8A), fontSize = 11.sp)
                                 }
                             }
                         }
