@@ -31,6 +31,10 @@ V1.0.0 includes the Plugin Store foundation:
 
 **Important:** V1.0.0 manages plugin metadata only. It does not execute downloaded plugin code and does not bundle streaming integrations. Executable plugin support and integrations are planned for a later version.
 
+### Community plugin policy
+
+Community plugin listings are independently maintained by third-party developers. They are not official DRAXZIX integrations unless marked as official. Users and rights holders can report a listing for review from the Plugin Center. See the [Community Plugin Policy](docs/COMMUNITY_PLUGIN_POLICY.md) for details.
+
 ### Plugin creator documentation
 
 - [Plugin Creator Guide](docs/PLUGIN_DEVELOPMENT.md)
