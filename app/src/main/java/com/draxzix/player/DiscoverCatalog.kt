@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -262,21 +264,36 @@ fun DiscoverCatalogScreen(
             } else {
                 filteredItems.forEach { item ->
                     Surface(color = DiscoverPanel, shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            if (item.description.isNotBlank()) {
-                                Text(item.description, color = DiscoverMuted, fontSize = 12.sp, maxLines = 3)
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            if (item.thumbnailUrl != null) {
+                                AsyncImage(
+                                    model = item.thumbnailUrl,
+                                    contentDescription = "Artwork for ${item.title}",
+                                    modifier = Modifier.size(width = 104.dp, height = 76.dp)
+                                        .background(Color(0xFF1B2638), RoundedCornerShape(8.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
                             }
-                            Text(
-                                "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
-                                color = DiscoverBlue, fontSize = 10.sp
-                            )
-                            if (item.playbackUri != null) {
-                                TextButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.playbackUri)))
-                                    }
-                                }) { Text("OPEN ON INTERNET ARCHIVE", color = DiscoverBlue, fontSize = 10.sp) }
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                if (item.description.isNotBlank()) {
+                                    Text(item.description, color = DiscoverMuted, fontSize = 12.sp, maxLines = 3)
+                                }
+                                Text(
+                                    "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
+                                    color = DiscoverBlue, fontSize = 10.sp
+                                )
+                                if (item.playbackUri != null) {
+                                    TextButton(onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.playbackUri)))
+                                        }
+                                    }) { Text("VIEW ON INTERNET ARCHIVE", color = DiscoverBlue, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
