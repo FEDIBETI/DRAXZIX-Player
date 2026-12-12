@@ -401,3 +401,50 @@ private suspend fun searchInternetArchive(query: String, category: String): List
             connection.disconnect()
         }
     }
+
+private suspend fun resolveInternetArchiveMedia(identifier: String): String =
+    withContext(Dispatchers.IO) {
+        require(identifier.matches(Regex("[A-Za-z0-9._-]{1,200}"))) {
+            "This Internet Archive identifier is not valid."
+        }
+        val endpoint = "https://archive.org/metadata/${Uri.encode(identifier)}"
+        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", "DRAXZIX-Player/1.1.0")
+        }
+        try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("Internet Archive could not provide this item (HTTP ${connection.responseCode}).")
+            }
+            val record = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val files = record.optJSONArray("files")
+                ?: throw IllegalStateException("No media files were listed for this item.")
+            val supportedExtensions = setOf("mp4", "m4v", "webm", "mkv", "mov", "ogv")
+            val candidates = (0 until files.length()).mapNotNull { index ->
+                val file = files.optJSONObject(index) ?: return@mapNotNull null
+                val name = file.optString("name").takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                val extension = name.substringAfterLast(".", "").lowercase()
+                if (extension !in supportedExtensions || file.optString("private") == "true") {
+                    return@mapNotNull null
+                }
+                val rank = when (extension) {
+                    "mp4" -> 0
+                    "m4v" -> 1
+                    "webm" -> 2
+                    "mkv" -> 3
+                    "mov" -> 4
+                    else -> 5
+                }
+                Triple(name, rank, file.optString("size").toLongOrNull() ?: 0L)
+            }.sortedWith(compareBy<Triple<String, Int, Long>> { it.second }.thenByDescending { it.third })
+            val selected = candidates.firstOrNull()?.first
+                ?: throw IllegalStateException("No supported video file was found in this Internet Archive item.")
+            val encodedPath = selected.split("/").joinToString("/") { Uri.encode(it) }
+            "https://archive.org/download/${Uri.encode(identifier)}/$encodedPath"
+        } finally {
+            connection.disconnect()
+        }
+    }
