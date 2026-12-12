@@ -113,10 +113,9 @@ Relevant links or evidence:
 
 I understand this report is a request for review and not a legal determination.
 """.trimIndent()
-    val reportUri = Uri.parse("mailto:nee65578@gmail.com").buildUpon()
-        .appendQueryParameter("subject", subject)
-        .appendQueryParameter("body", body)
-        .build()
+    val reportUri = Uri.parse(
+        "mailto:nee65578@gmail.com?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+    )
     runCatching {
         context.startActivity(Intent(Intent.ACTION_SENDTO, reportUri))
     }.onFailure {
