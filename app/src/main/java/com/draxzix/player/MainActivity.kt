@@ -180,6 +180,7 @@ private fun SettingsScreen(
     onAutoUpdateChecksChange: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
     onOpenPlugins: () -> Unit,
+    onOpenCommunityPolicy: () -> Unit,
     onOpenSubtitles: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -227,6 +228,17 @@ private fun SettingsScreen(
                     Icon(Icons.Default.Extension, contentDescription = null, tint = Blue)
                     Spacer(Modifier.width(8.dp))
                     Text("OPEN PLUGIN BROWSER", color = Color.White)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("COMMUNITY & LEGAL", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Community plugins are independently maintained by third-party developers. Review the policy before installing or reporting a listing.", color = Muted, fontSize = 12.sp)
+                OutlinedButton(onClick = onOpenCommunityPolicy, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Gavel, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("COMMUNITY PLUGIN POLICY", color = Color.White)
                 }
             }
         }
@@ -366,6 +378,7 @@ private fun DraxzixHome() {
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showCommunityPolicy by remember { mutableStateOf(false) }
     var autoUpdateChecks by remember { mutableStateOf(context.getSharedPreferences("draxzix_settings", Context.MODE_PRIVATE).getBoolean("auto_update_checks", true)) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<DraxzixUpdate?>(null) }
@@ -597,7 +610,11 @@ private fun DraxzixHome() {
         )
     }
 
-    if (showPluginStore) PluginStoreDialog(onDismiss = { showPluginStore = false })
+    if (showPluginStore) PluginStoreDialog(
+        onDismiss = { showPluginStore = false },
+        onOpenCommunityPolicy = { showPluginStore = false; showCommunityPolicy = true }
+    )
+    if (showCommunityPolicy) CommunityPolicyDialog(onDismiss = { showCommunityPolicy = false })
     if (showSubtitleSettings) SubtitleSettingsDialog(subtitlePreferences, { updated ->
         subtitlePreferences = updated
         saveSubtitlePreferences(context, updated)
@@ -615,6 +632,7 @@ private fun DraxzixHome() {
             },
             onCheckUpdates = { runUpdateCheck() },
             onOpenPlugins = { showSettings = false; showPluginStore = true },
+            onOpenCommunityPolicy = { showSettings = false; showCommunityPolicy = true },
             onOpenSubtitles = { showSettings = false; showSubtitleSettings = true },
             onBack = { showSettings = false }
         )
