@@ -102,8 +102,12 @@ fun DiscoverCatalogScreen(
                 item.description.contains(searchQuery, true)) &&
                 (selectedProvider == "all" || item.providerId == selectedProvider) &&
                 (selectedCategory == "For you" || selectedCategory == "Recently added" ||
-                    item.contentType.equals(selectedCategory.removeSuffix("s"), true) ||
-                    item.contentType.equals(selectedCategory, true))
+                    when (selectedCategory) {
+                        "Documentaries" -> item.contentType.equals("Documentary", true)
+                        "Animation" -> item.contentType.equals("Animation", true)
+                        "Shows" -> item.contentType.equals("Show", true)
+                        else -> item.contentType.equals("Movie", true)
+                    })
         }
     }
     val connectedProviders = discoverProviders.filter { it.id in installedProviderIds }
@@ -317,7 +321,7 @@ private suspend fun searchInternetArchive(query: String, category: String): List
         }
         val safeQuery = query.trim().take(100)
         val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
-            .replace(":", " ").replace("\\\"", " ").trim()
+            .replace(":", " ").replace("\"", " ").trim()
         val searchExpression = if (escaped.isBlank()) mediaFilter
             else "$mediaFilter AND (title:($escaped) OR description:($escaped))"
         val encoded = URLEncoder.encode(searchExpression, "UTF-8")
