@@ -622,6 +622,12 @@ private fun DraxzixHome() {
         DiscoverCatalogScreen(
             onBack = { showDiscover = false },
             onOpenPluginBrowser = { showDiscover = false; showPluginStore = true },
+            onPlayMedia = { mediaUrl, title ->
+                selectedTitle = title
+                selectedVideo = Uri.parse(mediaUrl)
+                showDiscover = false
+                controlsVisible = true
+            },
             installedProviderIds = PluginRepository(context).installed()
                 .filter { it.enabled }.map { it.id }.toSet()
         )
