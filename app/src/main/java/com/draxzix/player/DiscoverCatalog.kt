@@ -290,21 +290,22 @@ fun DiscoverCatalogScreen(
 
 private suspend fun searchInternetArchive(query: String, category: String): List<DiscoverItem> =
     withContext(Dispatchers.IO) {
-        val mediaType = when (category) {
-            "Shows" -> "tv"
-            "Documentaries", "Movies", "Animation" -> "movies"
-            else -> "movies"
+        val mediaFilter = when (category) {
+            "Shows" -> "mediatype:tv"
+            "Movies" -> "mediatype:movies"
+            "Documentaries" -> "mediatype:movies AND (subject:documentary OR title:documentary OR description:documentary)"
+            "Animation" -> "mediatype:movies AND (subject:animation OR title:animation OR description:animation)"
+            "Recently added" -> "(mediatype:movies OR mediatype:tv)"
+            else -> "(mediatype:movies OR mediatype:tv)"
         }
         val safeQuery = query.trim().take(100)
-        val searchExpression = if (safeQuery.isBlank()) {
-            "mediatype:$mediaType"
-        } else {
-            val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
-                .replace(":", " ").replace("\"", " ").trim()
-            "mediatype:$mediaType AND (title:($escaped) OR description:($escaped))"
-        }
+        val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
+            .replace(":", " ").replace("\\\"", " ").trim()
+        val searchExpression = if (escaped.isBlank()) mediaFilter
+            else "$mediaFilter AND (title:($escaped) OR description:($escaped))"
         val encoded = URLEncoder.encode(searchExpression, "UTF-8")
-        val endpoint = "https://archive.org/advancedsearch.php?q=$encoded&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description&rows=30&page=1&output=json"
+        val sort = if (category == "Recently added") "&sort%5B%5D=publicdate+desc" else ""
+        val endpoint = "https://archive.org/advancedsearch.php?q=$encoded&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description&fl%5B%5D=mediatype&fl%5B%5D=publicdate&rows=30&page=1&output=json$sort"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
@@ -336,7 +337,15 @@ private suspend fun searchInternetArchive(query: String, category: String): List
                     title = title,
                     description = description,
                     providerId = "archive",
-                    contentType = if (mediaType == "tv") "Show" else "Movie",
+                    thumbnailUrl = "https://archive.org/services/img/${Uri.encode(identifier)}",
+                    contentType = when (doc.optString("mediatype")) {
+                        "tv" -> "Show"
+                        else -> when (category) {
+                            "Documentaries" -> "Documentary"
+                            "Animation" -> "Animation"
+                            else -> "Movie"
+                        }
+                    },
                     playbackUri = "https://archive.org/details/${Uri.encode(identifier)}"
                 )
             }
