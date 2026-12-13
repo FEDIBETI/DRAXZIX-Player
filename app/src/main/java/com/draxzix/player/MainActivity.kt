@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -409,6 +410,8 @@ private fun DraxzixHome() {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
+    var gestureSeekPreview by remember { mutableStateOf<Float?>(null) }
+    var gestureSeekStart by remember { mutableLongStateOf(0L) }
     var watchEntries by remember { mutableStateOf(loadWatchEntries(context)) }
     var savedLibraryItems by remember { mutableStateOf(loadLibrarySavedItems(context)) }
     var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
@@ -975,7 +978,30 @@ private fun DraxzixHome() {
                                 }
                             }
                         }
-                        .pointerInput(player) {
+                        .pointerInput(player, duration) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                gestureSeekStart = player.currentPosition.coerceAtLeast(0L)
+                                gestureSeekPreview = gestureSeekStart.toFloat()
+                                controlsVisible = true
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                val total = player.duration.takeIf { it > 0L } ?: duration
+                                if (total > 0L) {
+                                    val delta = (dragAmount / size.width * 60_000f)
+                                    gestureSeekPreview = ((gestureSeekPreview ?: gestureSeekStart.toFloat()) + delta)
+                                        .coerceIn(0f, total.toFloat())
+                                }
+                            },
+                            onDragEnd = {
+                                gestureSeekPreview?.let { player.seekTo(it.toLong()) }
+                                gestureSeekPreview = null
+                            },
+                            onDragCancel = { gestureSeekPreview = null }
+                        )
+                    })
+                    Box(Modifier.fillMaxSize().pointerInput(player) {
                         detectTapGestures(
                             onDoubleTap = { offset ->
                                 val current = player.currentPosition.coerceAtLeast(0L)
@@ -1000,6 +1026,18 @@ private fun DraxzixHome() {
                             }
                         )
                     })
+                    gestureSeekPreview?.let { preview ->
+                        Column(
+                            modifier = Modifier.align(Alignment.Center)
+                                .background(Color(0xDD101827), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("SEEKING", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(formatTime(preview.toLong()), color = Color.White,
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (controlsVisible) {
                         IconButton(
                             onClick = { closeCurrentVideo() },
