@@ -410,14 +410,18 @@ private fun DraxzixHome() {
         uri: String,
         title: String,
         watchlist: Boolean? = null,
-        favorite: Boolean? = null
+        favorite: Boolean? = null,
+        providerId: String = "local",
+        thumbnailUrl: String? = null
     ) {
         val existing = savedLibraryItems.firstOrNull { it.uri == uri }
             ?: LibrarySavedItem(uri = uri, title = title)
         val updated = existing.copy(
             title = title,
             watchlist = watchlist ?: existing.watchlist,
-            favorite = favorite ?: existing.favorite
+            favorite = favorite ?: existing.favorite,
+            providerId = if (providerId != "local") providerId else existing.providerId,
+            thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl
         )
         savedLibraryItems = (savedLibraryItems.filterNot { it.uri == uri } + updated)
             .filter { it.watchlist || it.favorite }
@@ -701,11 +705,28 @@ private fun DraxzixHome() {
                 LibraryHistoryEntry(entry.uri, entry.title, entry.positionMs,
                     entry.durationMs, entry.completed)
             },
-            onPlay = { uri, title ->
-                selectedTitle = title
-                selectedVideo = Uri.parse(uri)
-                showLibrary = false
-                controlsVisible = true
+            onPlay = { saved ->
+                if (saved.providerId == "archive" && saved.uri.startsWith("archive:")) {
+                    coroutineScope.launch {
+                        runCatching { resolveInternetArchiveMedia(saved.uri.removePrefix("archive:")) }
+                            .onSuccess { mediaUrl ->
+                                selectedTitle = saved.title
+                                selectedVideo = Uri.parse(mediaUrl)
+                                showLibrary = false
+                                controlsVisible = true
+                            }
+                            .onFailure { error ->
+                                android.widget.Toast.makeText(context,
+                                    error.message ?: "Could not open this archived item.",
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                } else {
+                    selectedTitle = saved.title
+                    selectedVideo = Uri.parse(saved.uri)
+                    showLibrary = false
+                    controlsVisible = true
+                }
             },
             onToggleWatchlist = { uri, title ->
                 val enabled = savedLibraryItems.firstOrNull { it.uri == uri }?.watchlist != true
@@ -727,6 +748,15 @@ private fun DraxzixHome() {
                 showDiscover = false
                 controlsVisible = true
             },
+            onSaveToLibrary = { item ->
+                val alreadySaved = savedLibraryItems.any { it.uri == item.id && it.watchlist }
+                updateLibraryItem(item.id, item.title, watchlist = true,
+                    providerId = item.providerId, thumbnailUrl = item.thumbnailUrl)
+                android.widget.Toast.makeText(context,
+                    if (alreadySaved) "Already in your watchlist" else "Added to your watchlist",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            },
+            isSaved = { itemId -> savedLibraryItems.any { it.uri == itemId && it.watchlist } },
             installedProviderIds = PluginRepository(context).installed()
                 .filter { it.enabled }.map { it.id }.toSet()
         )
