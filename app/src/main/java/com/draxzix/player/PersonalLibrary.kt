@@ -282,7 +282,8 @@ internal fun PersonalLibraryScreen(
                             TextButton(onClick = { onToggleFavorite(uri, title) }) {
                                 Icon(Icons.Default.Favorite, contentDescription = null,
                                     tint = if (saved?.favorite == true) Color(0xFFFF6B88) else LibraryMuted)
-                            }                            Box {
+                            }
+                            Box {
                                 TextButton(onClick = { collectionMenuUri = uri }) {
                                     Text("ADD TO", color = LibraryBlue, fontSize = 9.sp)
                                 }
