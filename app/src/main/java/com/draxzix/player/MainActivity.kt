@@ -1097,6 +1097,22 @@ private fun DraxzixHome() {
                                     player.seekTo(min(total, player.currentPosition + 10_000L))
                                 }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        TrackSelectionDialogBuilder(context, "Audio track", player, C.TRACK_TYPE_AUDIO)
+                                            .setShowDisableOption(false).build().show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("AUDIO", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                TextButton(
+                                    onClick = {
+                                        TrackSelectionDialogBuilder(context, "Subtitles", player, C.TRACK_TYPE_TEXT)
+                                            .setShowDisableOption(true).build().show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("SUBTITLES", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(formatTime(seekPreview?.toLong() ?: position), color = Color.White, fontSize = 11.sp)
                                 Text(formatTime(duration), color = Muted, fontSize = 11.sp)
