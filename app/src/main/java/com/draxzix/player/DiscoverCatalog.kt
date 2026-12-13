@@ -47,7 +47,8 @@ data class DiscoverItem(
     val providerId: String,
     val thumbnailUrl: String? = null,
     val contentType: String = "Video",
-    val playbackUri: String? = null
+    val playbackUri: String? = null,
+    val publicDate: String = ""
 )
 
 data class DiscoverProvider(
@@ -66,13 +67,20 @@ fun DiscoverCatalogScreen(
     onBack: () -> Unit,
     onOpenPluginBrowser: () -> Unit,
     onPlayMedia: (String, String) -> Unit,
+    onSaveToLibrary: (DiscoverItem) -> Unit = {},
+    isSaved: (String) -> Boolean = { false },
     installedProviderIds: Set<String> = emptySet(),
     items: List<DiscoverItem> = emptyList()
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("For you") }
     var selectedProvider by remember { mutableStateOf("all") }
+    var sortOrder by remember { mutableStateOf("Recommended") }
+    var selectedArchiveYear by remember { mutableStateOf("All dates") }
+    var archiveDateMenuExpanded by remember { mutableStateOf(false) }
     var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
+    // Preserve year choices when selecting a year narrows the source query.
+    var knownArchiveYears by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var resolvingItemId by remember { mutableStateOf<String?>(null) }
@@ -81,7 +89,7 @@ fun DiscoverCatalogScreen(
     val context = LocalContext.current
     val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
-    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled) {
+    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled, sortOrder, selectedArchiveYear) {
         // Every key change cancels the previous request. Reset the visible state
         // immediately so a cancelled request cannot leave the loading indicator stuck.
         isLoading = false
@@ -95,10 +103,15 @@ fun DiscoverCatalogScreen(
                 isLoading = true
                 val results = searchInternetArchive(
                     query = searchQuery,
-                    category = selectedCategory
+                    category = selectedCategory,
+                    sortOrder = sortOrder,
+                    archiveYear = selectedArchiveYear
                 )
                 // LaunchedEffect cancellation prevents stale results from being applied.
                 onlineItems = results
+                knownArchiveYears = knownArchiveYears + results.mapNotNull {
+                    it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) }
+                }
             } catch (cancelled: CancellationException) {
                 // Cancellation is normal when the query changes or Discover leaves.
                 // Never turn it into a user-facing source error.
@@ -117,11 +130,17 @@ fun DiscoverCatalogScreen(
         }
     }
     val allItems = items + onlineItems
-    val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider) {
+    val availableArchiveYears = remember(allItems, knownArchiveYears) {
+        (knownArchiveYears + allItems.mapNotNull {
+            it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) }
+        }).sortedDescending()
+    }
+    val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider, selectedArchiveYear) {
         allItems.distinctBy { it.id }.filter { item ->
             (searchQuery.isBlank() || item.title.contains(searchQuery, true) ||
                 item.description.contains(searchQuery, true)) &&
                 (selectedProvider == "all" || item.providerId == selectedProvider) &&
+                (selectedArchiveYear == "All dates" || item.publicDate.startsWith(selectedArchiveYear)) &&
                 (selectedCategory == "For you" || selectedCategory == "Recently added" ||
                     when (selectedCategory) {
                         "Documentaries" -> item.contentType.equals("Documentary", true)
@@ -131,7 +150,16 @@ fun DiscoverCatalogScreen(
                     })
         }
     }
+    val sortedItems = remember(filteredItems, sortOrder) {
+        when (sortOrder) {
+            "Newest" -> filteredItems.sortedByDescending { it.publicDate }
+            "A–Z" -> filteredItems.sortedBy { it.title.lowercase() }
+            else -> filteredItems
+        }
+    }
     val connectedProviders = discoverProviders.filter { it.id in installedProviderIds }
+    val hasActiveFilters = searchQuery.isNotBlank() || selectedCategory != "For you" ||
+        selectedProvider != "all" || sortOrder != "Recommended" || selectedArchiveYear != "All dates"
 
     Column(
         modifier = Modifier.fillMaxSize().background(DiscoverBackground)
@@ -202,6 +230,64 @@ fun DiscoverCatalogScreen(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("SORT RESULTS", color = DiscoverMuted, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Recommended", "Newest", "A–Z").forEach { option ->
+                    FilterChip(
+                        selected = sortOrder == option,
+                        onClick = { sortOrder = option },
+                        label = { Text(option, fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFF17345D),
+                            selectedLabelColor = Color.White,
+                            labelColor = DiscoverMuted
+                        )
+                    )
+                }
+            }
+            if (hasActiveFilters) {
+                TextButton(onClick = {
+                    searchQuery = ""
+                    selectedCategory = "For you"
+                    selectedProvider = "all"
+                    sortOrder = "Recommended"
+                    selectedArchiveYear = "All dates"
+                }) {
+                    Text("CLEAR ALL FILTERS", color = DiscoverBlue, fontSize = 10.sp)
+                }
+            }
+        }
+
+        if (archiveEnabled && availableArchiveYears.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("INTERNET ARCHIVE DATE", color = DiscoverMuted, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Box {
+                    OutlinedButton(onClick = { archiveDateMenuExpanded = true }) {
+                        Text(selectedArchiveYear, color = Color.White, fontSize = 12.sp)
+                    }
+                    DropdownMenu(
+                        expanded = archiveDateMenuExpanded,
+                        onDismissRequest = { archiveDateMenuExpanded = false }
+                    ) {
+                        (listOf("All dates") + availableArchiveYears).forEach { year ->
+                            DropdownMenuItem(
+                                text = { Text(year) },
+                                onClick = {
+                                    selectedArchiveYear = year
+                                    archiveDateMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text("Filters by the item's Internet Archive publication date, not its original release year.",
+                    color = DiscoverMuted, fontSize = 11.sp, lineHeight = 16.sp)
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("SOURCES", color = DiscoverMuted, fontSize = 11.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
@@ -250,6 +336,9 @@ fun DiscoverCatalogScreen(
                 color = DiscoverMuted, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
             )
+            if (!isLoading && loadError == null) {
+                Text("${sortedItems.size} RESULTS", color = DiscoverMuted, fontSize = 10.sp)
+            }
             if (isLoading) {
                 Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center,
@@ -266,7 +355,7 @@ fun DiscoverCatalogScreen(
                         Text(loadError ?: "Unknown error", color = DiscoverMuted, fontSize = 12.sp)
                     }
                 }
-            } else if (filteredItems.isEmpty()) {
+            } else if (sortedItems.isEmpty()) {
                 Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 18.dp),
@@ -287,7 +376,7 @@ fun DiscoverCatalogScreen(
                     }
                 }
             } else {
-                filteredItems.forEach { item ->
+                sortedItems.forEach { item ->
                     Surface(color = DiscoverPanel, shape = RoundedCornerShape(14.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(14.dp),
@@ -312,8 +401,17 @@ fun DiscoverCatalogScreen(
                                     "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
                                     color = DiscoverBlue, fontSize = 10.sp
                                 )
+                                if (item.publicDate.isNotBlank()) {
+                                    Text("ARCHIVE DATE  ${item.publicDate.take(10)}",
+                                        color = DiscoverMuted, fontSize = 10.sp)
+                                }
                                 if (item.providerId == "archive" && item.id.startsWith("archive:")) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { onSaveToLibrary(item) }) {
+                                            Text(if (isSaved(item.id)) "SAVED" else "＋ WATCHLIST",
+                                                color = if (isSaved(item.id)) DiscoverMuted else DiscoverBlue,
+                                                fontSize = 10.sp)
+                                        }
                                         TextButton(enabled = resolvingItemId != item.id, onClick = {
                                             playbackError = null
                                             resolvingItemId = item.id
@@ -361,7 +459,12 @@ fun DiscoverCatalogScreen(
 }
 
 
-private suspend fun searchInternetArchive(query: String, category: String): List<DiscoverItem> =
+private suspend fun searchInternetArchive(
+    query: String,
+    category: String,
+    sortOrder: String,
+    archiveYear: String
+): List<DiscoverItem> =
     withContext(Dispatchers.IO) {
         val mediaFilter = when (category) {
             "Shows" -> "mediatype:tv"
@@ -374,10 +477,18 @@ private suspend fun searchInternetArchive(query: String, category: String): List
         val safeQuery = query.trim().take(100)
         val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
             .replace(":", " ").replace("\"", " ").trim()
-        val searchExpression = if (escaped.isBlank()) mediaFilter
+        val textFilter = if (escaped.isBlank()) mediaFilter
             else "$mediaFilter AND (title:($escaped) OR description:($escaped))"
+        val dateFilter = if (archiveYear.matches(Regex("\\d{4}"))) {
+            " AND publicdate:[${archiveYear}-01-01T00:00:00Z TO ${archiveYear}-12-31T23:59:59Z]"
+        } else ""
+        val searchExpression = textFilter + dateFilter
         val encoded = URLEncoder.encode(searchExpression, "UTF-8")
-        val sort = if (category == "Recently added") "&sort%5B%5D=publicdate+desc" else ""
+        val sort = when {
+            sortOrder == "Newest" || category == "Recently added" -> "&sort%5B%5D=publicdate+desc"
+            sortOrder == "A–Z" -> "&sort%5B%5D=title+asc"
+            else -> ""
+        }
         val endpoint = "https://archive.org/advancedsearch.php?q=$encoded&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description&fl%5B%5D=mediatype&fl%5B%5D=publicdate&rows=30&page=1&output=json$sort"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -419,7 +530,8 @@ private suspend fun searchInternetArchive(query: String, category: String): List
                             else -> "Movie"
                         }
                     },
-                    playbackUri = "https://archive.org/details/${Uri.encode(identifier)}"
+                    playbackUri = "https://archive.org/details/${Uri.encode(identifier)}",
+                    publicDate = doc.optString("publicdate")
                 )
             }
         } finally {
@@ -427,7 +539,7 @@ private suspend fun searchInternetArchive(query: String, category: String): List
         }
     }
 
-private suspend fun resolveInternetArchiveMedia(identifier: String): String =
+internal suspend fun resolveInternetArchiveMedia(identifier: String): String =
     withContext(Dispatchers.IO) {
         require(identifier.matches(Regex("[A-Za-z0-9._-]{1,200}"))) {
             "This Internet Archive identifier is not valid."

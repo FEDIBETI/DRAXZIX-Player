@@ -385,6 +385,7 @@ private fun DraxzixHome() {
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCommunityPolicy by remember { mutableStateOf(false) }
     var autoUpdateChecks by remember { mutableStateOf(context.getSharedPreferences("draxzix_settings", Context.MODE_PRIVATE).getBoolean("auto_update_checks", true)) }
@@ -400,9 +401,33 @@ private fun DraxzixHome() {
     var duration by remember { mutableLongStateOf(0L) }
     var seekPreview by remember { mutableStateOf<Float?>(null) }
     var watchEntries by remember { mutableStateOf(loadWatchEntries(context)) }
+    var savedLibraryItems by remember { mutableStateOf(loadLibrarySavedItems(context)) }
     var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
     val latestEntries = rememberUpdatedState(watchEntries)
     val player = remember { ExoPlayer.Builder(context).build() }
+
+    fun updateLibraryItem(
+        uri: String,
+        title: String,
+        watchlist: Boolean? = null,
+        favorite: Boolean? = null,
+        providerId: String = "local",
+        thumbnailUrl: String? = null
+    ) {
+        val existing = savedLibraryItems.firstOrNull { it.uri == uri }
+            ?: LibrarySavedItem(uri = uri, title = title)
+        val updated = existing.copy(
+            title = title,
+            watchlist = watchlist ?: existing.watchlist,
+            favorite = favorite ?: existing.favorite,
+            providerId = if (providerId != "local") providerId else existing.providerId,
+            thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl
+        )
+        val collectionUris = loadLibraryCollections(context).flatMap { it.itemUris }.toSet()
+        savedLibraryItems = (savedLibraryItems.filterNot { it.uri == uri } + updated)
+            .filter { it.watchlist || it.favorite || it.uri in collectionUris }
+        saveLibrarySavedItems(context, savedLibraryItems)
+    }
 
     fun closeCurrentVideo() {
         val uri = selectedVideo ?: return
@@ -674,6 +699,46 @@ private fun DraxzixHome() {
             onOpenSubtitles = { showSettings = false; showSubtitleSettings = true },
             onBack = { showSettings = false }
         )
+    } else if (showLibrary && !isFullscreen) {
+        PersonalLibraryScreen(
+            savedItems = savedLibraryItems,
+            history = watchEntries.map { entry ->
+                LibraryHistoryEntry(entry.uri, entry.title, entry.positionMs,
+                    entry.durationMs, entry.completed)
+            },
+            onPlay = { saved ->
+                if (saved.providerId == "archive" && saved.uri.startsWith("archive:")) {
+                    coroutineScope.launch {
+                        runCatching { resolveInternetArchiveMedia(saved.uri.removePrefix("archive:")) }
+                            .onSuccess { mediaUrl ->
+                                selectedTitle = saved.title
+                                selectedVideo = Uri.parse(mediaUrl)
+                                showLibrary = false
+                                controlsVisible = true
+                            }
+                            .onFailure { error ->
+                                android.widget.Toast.makeText(context,
+                                    error.message ?: "Could not open this archived item.",
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                } else {
+                    selectedTitle = saved.title
+                    selectedVideo = Uri.parse(saved.uri)
+                    showLibrary = false
+                    controlsVisible = true
+                }
+            },
+            onToggleWatchlist = { uri, title ->
+                val enabled = savedLibraryItems.firstOrNull { it.uri == uri }?.watchlist != true
+                updateLibraryItem(uri, title, watchlist = enabled)
+            },
+            onToggleFavorite = { uri, title ->
+                val enabled = savedLibraryItems.firstOrNull { it.uri == uri }?.favorite != true
+                updateLibraryItem(uri, title, favorite = enabled)
+            },
+            onBack = { showLibrary = false }
+        )
     } else if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
             onBack = { showDiscover = false },
@@ -684,6 +749,15 @@ private fun DraxzixHome() {
                 showDiscover = false
                 controlsVisible = true
             },
+            onSaveToLibrary = { item ->
+                val alreadySaved = savedLibraryItems.any { it.uri == item.id && it.watchlist }
+                updateLibraryItem(item.id, item.title, watchlist = true,
+                    providerId = item.providerId, thumbnailUrl = item.thumbnailUrl)
+                android.widget.Toast.makeText(context,
+                    if (alreadySaved) "Already in your watchlist" else "Added to your watchlist",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            },
+            isSaved = { itemId -> savedLibraryItems.any { it.uri == itemId && it.watchlist } },
             installedProviderIds = PluginRepository(context).installed()
                 .filter { it.enabled }.map { it.id }.toSet()
         )
@@ -750,6 +824,12 @@ private fun DraxzixHome() {
                 Icon(Icons.Default.Explore, contentDescription = null, tint = Blue)
                 Spacer(Modifier.width(6.dp))
                 Text("DISCOVER", color = Color.White)
+            }
+            OutlinedButton(onClick = { showLibrary = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("MY LIBRARY", color = Color.White)
             }
         }
 
@@ -947,6 +1027,33 @@ private fun DraxzixHome() {
                     color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text(selectedTitle.ifBlank { "No video selected" }, color = Color.White,
                     fontSize = 14.sp, maxLines = 1)
+                if (selectedVideo != null) {
+                    val currentUri = selectedVideo.toString()
+                    val currentSaved = savedLibraryItems.firstOrNull { it.uri == currentUri }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { updateLibraryItem(currentUri, selectedTitle,
+                                watchlist = currentSaved?.watchlist != true) },
+                            modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Bookmark, contentDescription = null, tint = Blue)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (currentSaved?.watchlist == true) "IN WATCHLIST" else "WATCHLIST",
+                                color = Color.White, fontSize = 10.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { updateLibraryItem(currentUri, selectedTitle,
+                                favorite = currentSaved?.favorite != true) },
+                            modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null,
+                                tint = if (currentSaved?.favorite == true) Color(0xFFFF6B88) else Blue)
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (currentSaved?.favorite == true) "FAVORITED" else "FAVORITE",
+                                color = Color.White, fontSize = 10.sp)
+                        }
+                    }
+                }
                 Button(onClick = { picker.launch(arrayOf("video/*")) },
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
