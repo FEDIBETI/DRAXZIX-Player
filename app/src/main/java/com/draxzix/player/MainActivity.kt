@@ -423,8 +423,9 @@ private fun DraxzixHome() {
             providerId = if (providerId != "local") providerId else existing.providerId,
             thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl
         )
+        val collectionUris = loadLibraryCollections(context).flatMap { it.itemUris }.toSet()
         savedLibraryItems = (savedLibraryItems.filterNot { it.uri == uri } + updated)
-            .filter { it.watchlist || it.favorite }
+            .filter { it.watchlist || it.favorite || it.uri in collectionUris }
         saveLibrarySavedItems(context, savedLibraryItems)
     }
 
