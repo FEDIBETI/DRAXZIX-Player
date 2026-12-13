@@ -85,7 +85,7 @@ fun DiscoverCatalogScreen(
     val context = LocalContext.current
     val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
-    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled, sortOrder) {
+    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled, sortOrder, selectedArchiveYear) {
         // Every key change cancels the previous request. Reset the visible state
         // immediately so a cancelled request cannot leave the loading indicator stuck.
         isLoading = false
@@ -100,7 +100,8 @@ fun DiscoverCatalogScreen(
                 val results = searchInternetArchive(
                     query = searchQuery,
                     category = selectedCategory,
-                    sortOrder = sortOrder
+                    sortOrder = sortOrder,
+                    archiveYear = selectedArchiveYear
                 )
                 // LaunchedEffect cancellation prevents stale results from being applied.
                 onlineItems = results
@@ -425,7 +426,12 @@ fun DiscoverCatalogScreen(
 }
 
 
-private suspend fun searchInternetArchive(query: String, category: String, sortOrder: String): List<DiscoverItem> =
+private suspend fun searchInternetArchive(
+    query: String,
+    category: String,
+    sortOrder: String,
+    archiveYear: String
+): List<DiscoverItem> =
     withContext(Dispatchers.IO) {
         val mediaFilter = when (category) {
             "Shows" -> "mediatype:tv"
@@ -438,8 +444,12 @@ private suspend fun searchInternetArchive(query: String, category: String, sortO
         val safeQuery = query.trim().take(100)
         val escaped = safeQuery.replace("\\", " ").replace("(", " ").replace(")", " ")
             .replace(":", " ").replace("\"", " ").trim()
-        val searchExpression = if (escaped.isBlank()) mediaFilter
+        val textFilter = if (escaped.isBlank()) mediaFilter
             else "$mediaFilter AND (title:($escaped) OR description:($escaped))"
+        val dateFilter = if (archiveYear.matches(Regex("\\d{4}"))) {
+            " AND publicdate:[${archiveYear}-01-01T00:00:00Z TO ${archiveYear}-12-31T23:59:59Z]"
+        } else ""
+        val searchExpression = textFilter + dateFilter
         val encoded = URLEncoder.encode(searchExpression, "UTF-8")
         val sort = when {
             sortOrder == "Newest" || category == "Recently added" -> "&sort%5B%5D=publicdate+desc"
