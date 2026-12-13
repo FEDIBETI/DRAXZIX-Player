@@ -23,8 +23,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -79,24 +82,37 @@ fun DiscoverCatalogScreen(
     val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
     LaunchedEffect(searchQuery, selectedCategory, archiveEnabled) {
+        // Every key change cancels the previous request. Reset the visible state
+        // immediately so a cancelled request cannot leave the loading indicator stuck.
+        isLoading = false
+        loadError = null
+
         if (!archiveEnabled) {
             onlineItems = emptyList()
-            isLoading = false
-            loadError = null
         } else {
-            delay(350)
-            isLoading = true
-            loadError = null
             try {
-                onlineItems = searchInternetArchive(
+                delay(350)
+                isLoading = true
+                val results = searchInternetArchive(
                     query = searchQuery,
                     category = selectedCategory
                 )
+                // LaunchedEffect cancellation prevents stale results from being applied.
+                onlineItems = results
+            } catch (cancelled: CancellationException) {
+                // Cancellation is normal when the query changes or Discover leaves.
+                // Never turn it into a user-facing source error.
+                throw cancelled
             } catch (error: Exception) {
-                loadError = error.message ?: "Could not load Internet Archive results."
-                onlineItems = emptyList()
+                if (currentCoroutineContext().isActive) {
+                    loadError = error.message ?: "Could not load Internet Archive results."
+                    onlineItems = emptyList()
+                }
             } finally {
-                isLoading = false
+                // A cancelled effect must not write Compose state after leaving composition.
+                if (currentCoroutineContext().isActive) {
+                    isLoading = false
+                }
             }
         }
     }
@@ -306,10 +322,18 @@ fun DiscoverCatalogScreen(
                                                     val identifier = item.id.removePrefix("archive:")
                                                     val mediaUrl = resolveInternetArchiveMedia(identifier)
                                                     onPlayMedia(mediaUrl, item.title)
+                                                } catch (cancelled: CancellationException) {
+                                                    // Leaving Discover cancels this UI-owned operation.
+                                                    throw cancelled
                                                 } catch (error: Exception) {
-                                                    playbackError = error.message ?: "No supported video file was found."
+                                                    if (currentCoroutineContext().isActive) {
+                                                        playbackError = error.message
+                                                            ?: "No supported video file was found."
+                                                    }
                                                 } finally {
-                                                    resolvingItemId = null
+                                                    if (currentCoroutineContext().isActive) {
+                                                        resolvingItemId = null
+                                                    }
                                                 }
                                             }
                                         }) {
