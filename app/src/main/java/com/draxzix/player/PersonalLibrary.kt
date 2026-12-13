@@ -2,6 +2,7 @@ package com.draxzix.player
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -164,7 +165,10 @@ internal fun PersonalLibraryScreen(
                     )
                 )
             }
-        }        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        }        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
             collections.forEach { collection ->
                 FilterChip(
                     selected = selectedSection == collection.name,
@@ -205,12 +209,15 @@ internal fun PersonalLibraryScreen(
                             "Continue" -> "Nothing to continue yet"
                             "Watchlist" -> "Your watchlist is empty"
                             "Favorites" -> "No favorites saved yet"
-                            else -> "Your watch history is empty"
+                            "History" -> "Your watch history is empty"
+                            else -> "This collection is empty"
                         },
                         color = Color.White, fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Save videos from the player and your activity will appear here.",
+                        if (collections.any { it.name == selectedSection })
+                            "Add videos to this collection using the ADD TO button."
+                        else "Save videos from the player and your activity will appear here.",
                         color = LibraryMuted, fontSize = 11.sp
                     )
                 }
