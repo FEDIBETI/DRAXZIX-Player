@@ -67,6 +67,8 @@ fun DiscoverCatalogScreen(
     onBack: () -> Unit,
     onOpenPluginBrowser: () -> Unit,
     onPlayMedia: (String, String) -> Unit,
+    onSaveToLibrary: (DiscoverItem) -> Unit = {},
+    isSaved: (String) -> Boolean = { false },
     installedProviderIds: Set<String> = emptySet(),
     items: List<DiscoverItem> = emptyList()
 ) {
@@ -405,6 +407,11 @@ fun DiscoverCatalogScreen(
                                 }
                                 if (item.providerId == "archive" && item.id.startsWith("archive:")) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { onSaveToLibrary(item) }) {
+                                            Text(if (isSaved(item.id)) "SAVED" else "＋ WATCHLIST",
+                                                color = if (isSaved(item.id)) DiscoverMuted else DiscoverBlue,
+                                                fontSize = 10.sp)
+                                        }
                                         TextButton(enabled = resolvingItemId != item.id, onClick = {
                                             playbackError = null
                                             resolvingItemId = item.id
@@ -532,7 +539,7 @@ private suspend fun searchInternetArchive(
         }
     }
 
-private suspend fun resolveInternetArchiveMedia(identifier: String): String =
+internal suspend fun resolveInternetArchiveMedia(identifier: String): String =
     withContext(Dispatchers.IO) {
         require(identifier.matches(Regex("[A-Za-z0-9._-]{1,200}"))) {
             "This Internet Archive identifier is not valid."
