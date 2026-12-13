@@ -105,6 +105,21 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
     var repositoryUrl by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var status by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var searchQuery by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var communityOnly by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var sortAscending by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    var selectedPlugin by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<DraxPlugin?>(null) }
+
+    val visibleCatalog = catalog
+        .filter { plugin ->
+            (!communityOnly || !plugin.repositoryUrl.startsWith("builtin://")) &&
+                (searchQuery.isBlank() || plugin.name.contains(searchQuery, true) ||
+                    plugin.author.contains(searchQuery, true) ||
+                    plugin.description.contains(searchQuery, true) ||
+                    plugin.id.contains(searchQuery, true))
+        }
+        .sortedBy { it.name.lowercase() }
+        .let { if (sortAscending) it else it.reversed() }
 
     fun refresh() {
         installed = store.installed()
@@ -163,13 +178,39 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
 
                 when (tab) {
                     0 -> {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = searchQuery, onValueChange = { searchQuery = it },
+                            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                            label = { androidx.compose.material3.Text("Search plugins") }, singleLine = true
+                        )
+                        androidx.compose.foundation.layout.Row(
+                            modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.FilterChip(
+                                selected = !communityOnly, onClick = { communityOnly = false },
+                                label = { androidx.compose.material3.Text("ALL") }
+                            )
+                            androidx.compose.material3.FilterChip(
+                                selected = communityOnly, onClick = { communityOnly = true },
+                                label = { androidx.compose.material3.Text("COMMUNITY") }
+                            )
+                            androidx.compose.material3.TextButton(onClick = { sortAscending = !sortAscending }) {
+                                androidx.compose.material3.Text(if (sortAscending) "A–Z" else "Z–A")
+                            }
+                        }
                         if (catalog.isEmpty()) {
                             androidx.compose.material3.Text(
                                 "No plugins listed yet. Add a plugin repository under SOURCES to populate the Store.",
                                 color = androidx.compose.ui.graphics.Color(0xFF9AA8BD)
                             )
                         }
-                        for (plugin in catalog) {
+                        if (visibleCatalog.isEmpty() && catalog.isNotEmpty()) {
+                            androidx.compose.material3.Text("No plugins match this search or filter.",
+                                color = androidx.compose.ui.graphics.Color(0xFF9AA8BD))
+                        }
+                        for (plugin in visibleCatalog) {
                             val exists = installed.any { item -> item.id == plugin.id }
                             androidx.compose.foundation.layout.Column {
                                 androidx.compose.material3.Text(
@@ -197,6 +238,10 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
                                 androidx.compose.foundation.layout.Row(
                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                 ) {
+                                    androidx.compose.material3.TextButton(onClick = { selectedPlugin = plugin }) {
+                                        androidx.compose.material3.Text("DETAILS",
+                                            color = androidx.compose.ui.graphics.Color(0xFF9AA8BD))
+                                    }
                                     androidx.compose.material3.TextButton(
                                         enabled = !exists,
                                         onClick = {
@@ -269,6 +314,18 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
                                             style = androidx.compose.material3.MaterialTheme.typography.labelSmall
                                         )
                                     }
+                                    val availableUpdate = catalog.firstOrNull {
+                                        it.id == plugin.id && it.version != plugin.version
+                                    }
+                                    if (availableUpdate != null) {
+                                        androidx.compose.material3.TextButton(onClick = {
+                                            store.install(availableUpdate)
+                                            refresh()
+                                        }) {
+                                            androidx.compose.material3.Text("UPDATE",
+                                                color = androidx.compose.ui.graphics.Color(0xFF2583FF))
+                                        }
+                                    }
                                     androidx.compose.material3.Switch(
                                         checked = plugin.enabled,
                                         onCheckedChange = { enabled ->
@@ -316,11 +373,40 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
                                     scope.launch {
                                         val result = withContext(kotlinx.coroutines.Dispatchers.IO) {
                                             runCatching {
-                                                val connection = java.net.URL(sourceUrl).openConnection()
-                                                connection.connectTimeout = 10000
-                                                connection.readTimeout = 10000
-                                                connection.getInputStream().bufferedReader().use { reader ->
-                                                    reader.readText()
+                                                require(sourceUrl.startsWith("https://", ignoreCase = true)) {
+                                                    "Repository must use HTTPS."
+                                                }
+                                                val connection = java.net.URL(sourceUrl).openConnection() as? java.net.HttpURLConnection
+                                                    ?: error("Unsupported repository connection.")
+                                                try {
+                                                    connection.instanceFollowRedirects = false
+                                                    connection.requestMethod = "GET"
+                                                    connection.connectTimeout = 10000
+                                                    connection.readTimeout = 10000
+                                                    connection.setRequestProperty("Accept", "application/json")
+                                                    require(connection.responseCode == java.net.HttpURLConnection.HTTP_OK) {
+                                                        "Repository returned HTTP ${connection.responseCode}."
+                                                    }
+                                                    require(connection.contentLengthLong <= 1_000_000L) {
+                                                        "Repository catalogue is larger than 1 MB."
+                                                    }
+                                                    connection.inputStream.use { input ->
+                                                        val output = java.io.ByteArrayOutputStream()
+                                                        val buffer = ByteArray(8192)
+                                                        var total = 0
+                                                        while (true) {
+                                                            val count = input.read(buffer)
+                                                            if (count < 0) break
+                                                            total += count
+                                                            require(total <= 1_000_000) {
+                                                                "Repository catalogue is larger than 1 MB."
+                                                            }
+                                                            output.write(buffer, 0, count)
+                                                        }
+                                                        output.toString(Charsets.UTF_8.name())
+                                                    }
+                                                } finally {
+                                                    connection.disconnect()
                                                 }
                                             }
                                         }
@@ -349,7 +435,10 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
                                                 parsed
                                             }
                                             parsedResult.onSuccess { parsed ->
-                                                store.replaceCatalog((catalog + parsed).distinctBy { it.id })
+                                                val mergedCatalog = parsed + catalog.filterNot { existing ->
+                                                    parsed.any { it.id == existing.id }
+                                                }
+                                                store.replaceCatalog(mergedCatalog.distinctBy { it.id })
                                                 refresh()
                                                 status = "Loaded ${parsed.size} plugin listing(s)."
                                             }.onFailure {
@@ -407,4 +496,39 @@ fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) 
             }
         }
     )
+    selectedPlugin?.let { plugin ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { selectedPlugin = null },
+            containerColor = androidx.compose.ui.graphics.Color(0xFF111827),
+            title = { androidx.compose.material3.Text(plugin.name, color = androidx.compose.ui.graphics.Color.White) },
+            text = {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.Text(plugin.description.ifBlank { "No description provided." },
+                        color = androidx.compose.ui.graphics.Color(0xFFCBD5E1))
+                    androidx.compose.material3.Text("PLUGIN ID  ${plugin.id}", color = androidx.compose.ui.graphics.Color(0xFF9AA8BD))
+                    androidx.compose.material3.Text("VERSION  ${plugin.version}", color = androidx.compose.ui.graphics.Color(0xFF9AA8BD))
+                    androidx.compose.material3.Text("DEVELOPER  ${plugin.author}", color = androidx.compose.ui.graphics.Color(0xFF9AA8BD))
+                    androidx.compose.material3.Text(
+                        if (plugin.repositoryUrl.startsWith("builtin://")) "OFFICIAL DRAXZIX COMPONENT"
+                        else "COMMUNITY • THIRD-PARTY • NOT VERIFIED",
+                        color = if (plugin.repositoryUrl.startsWith("builtin://"))
+                            androidx.compose.ui.graphics.Color(0xFF2583FF)
+                        else androidx.compose.ui.graphics.Color(0xFFFFB454)
+                    )
+                    androidx.compose.material3.Text(
+                        "Installation saves catalogue information only. This listing does not install or execute plugin code.",
+                        color = androidx.compose.ui.graphics.Color(0xFF9AA8BD),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { selectedPlugin = null }) {
+                    androidx.compose.material3.Text("CLOSE", color = androidx.compose.ui.graphics.Color(0xFF2583FF))
+                }
+            }
+        )
+    }
 }
