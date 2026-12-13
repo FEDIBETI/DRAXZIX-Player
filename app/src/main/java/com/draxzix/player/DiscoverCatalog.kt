@@ -334,6 +334,9 @@ fun DiscoverCatalogScreen(
                 color = DiscoverMuted, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
             )
+            if (!isLoading && loadError == null) {
+                Text("${sortedItems.size} RESULTS", color = DiscoverMuted, fontSize = 10.sp)
+            }
             if (isLoading) {
                 Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.Center,
@@ -396,6 +399,10 @@ fun DiscoverCatalogScreen(
                                     "${discoverProviders.firstOrNull { it.id == item.providerId }?.name ?: item.providerId}  •  ${item.contentType}",
                                     color = DiscoverBlue, fontSize = 10.sp
                                 )
+                                if (item.publicDate.isNotBlank()) {
+                                    Text("ARCHIVE DATE  ${item.publicDate.take(10)}",
+                                        color = DiscoverMuted, fontSize = 10.sp)
+                                }
                                 if (item.providerId == "archive" && item.id.startsWith("archive:")) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         TextButton(enabled = resolvingItemId != item.id, onClick = {
