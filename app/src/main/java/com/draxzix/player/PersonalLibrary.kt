@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +28,9 @@ internal data class LibrarySavedItem(
     val uri: String,
     val title: String,
     val watchlist: Boolean = false,
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val providerId: String = "local",
+    val thumbnailUrl: String? = null
 )
 
 internal data class LibraryHistoryEntry(
@@ -48,7 +52,9 @@ internal fun loadLibrarySavedItems(context: Context): List<LibrarySavedItem> {
                 uri = item.optString("uri"),
                 title = item.optString("title", "Untitled video"),
                 watchlist = item.optBoolean("watchlist"),
-                favorite = item.optBoolean("favorite")
+                favorite = item.optBoolean("favorite"),
+                providerId = item.optString("providerId", "local"),
+                thumbnailUrl = item.optString("thumbnailUrl").takeIf { it.isNotBlank() }
             ).takeIf { it.uri.isNotBlank() && (it.watchlist || it.favorite) }
         }
     }.getOrDefault(emptyList())
@@ -62,6 +68,8 @@ internal fun saveLibrarySavedItems(context: Context, items: List<LibrarySavedIte
             put("title", item.title)
             put("watchlist", item.watchlist)
             put("favorite", item.favorite)
+            put("providerId", item.providerId)
+            put("thumbnailUrl", item.thumbnailUrl ?: "")
         })
     }
     context.getSharedPreferences("draxzix_personal_library", Context.MODE_PRIVATE)
@@ -77,7 +85,7 @@ private val LibraryMuted = Color(0xFF9AA8BD)
 internal fun PersonalLibraryScreen(
     savedItems: List<LibrarySavedItem>,
     history: List<LibraryHistoryEntry>,
-    onPlay: (String, String) -> Unit,
+    onPlay: (LibrarySavedItem) -> Unit,
     onToggleWatchlist: (String, String) -> Unit,
     onToggleFavorite: (String, String) -> Unit,
     onBack: () -> Unit
@@ -165,6 +173,15 @@ internal fun PersonalLibraryScreen(
                         Modifier.fillMaxWidth().padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (saved?.thumbnailUrl != null) {
+                            AsyncImage(
+                                model = saved.thumbnailUrl,
+                                contentDescription = "Artwork for $title",
+                                modifier = Modifier.fillMaxWidth().height(150.dp)
+                                    .background(Color(0xFF1B2638), RoundedCornerShape(10.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                         Text(title, color = Color.White, fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp)
                         if (watched != null && watched.durationMs > 0L) {
@@ -188,7 +205,7 @@ internal fun PersonalLibraryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
-                                onClick = { onPlay(uri, title) },
+                                onClick = { onPlay(saved ?: LibrarySavedItem(uri = uri, title = title)) },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = LibraryBlue)
                             ) {
