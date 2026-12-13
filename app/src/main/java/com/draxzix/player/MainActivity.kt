@@ -378,7 +378,13 @@ private fun DraxzixHome() {
     var isFastForwarding by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var isFullscreen by remember { mutableStateOf(false) }
-    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var playbackSpeed by remember {
+        mutableFloatStateOf(
+            context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                .getFloat("playback_speed", 1f)
+                .takeIf { it in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f) } ?: 1f
+        )
+    }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showResizeMenu by remember { mutableStateOf(false) }
@@ -405,7 +411,9 @@ private fun DraxzixHome() {
     var savedLibraryItems by remember { mutableStateOf(loadLibrarySavedItems(context)) }
     var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
     val latestEntries = rememberUpdatedState(watchEntries)
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember {
+        ExoPlayer.Builder(context).build().also { it.setPlaybackSpeed(playbackSpeed) }
+    }
 
     fun updateLibraryItem(
         uri: String,
@@ -1162,6 +1170,8 @@ private fun DraxzixHome() {
                                     DropdownMenuItem(text = { Text("${speed}×") }, onClick = {
                                         playbackSpeed = speed
                                         player.setPlaybackSpeed(speed)
+                                        context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                                            .edit().putFloat("playback_speed", speed).apply()
                                         showSpeedMenu = false
                                     })
                                 }
