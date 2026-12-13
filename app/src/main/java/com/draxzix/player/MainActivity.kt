@@ -44,6 +44,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -377,6 +378,7 @@ private fun DraxzixHome() {
     var controlsVisible by remember { mutableStateOf(true) }
     var isFastForwarding by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
+    var playbackError by remember { mutableStateOf<String?>(null) }
     var isFullscreen by remember { mutableStateOf(false) }
     var playbackSpeed by remember {
         mutableFloatStateOf(
@@ -568,8 +570,32 @@ private fun DraxzixHome() {
         }
     }
 
+    DisposableEffect(player) {
+        val errorListener = object : androidx.media3.common.Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playbackError = when {
+                    error.errorCodeName.contains("NETWORK", ignoreCase = true) ->
+                        "A network problem interrupted playback. Check your connection and try again."
+                    error.errorCodeName.contains("TIMEOUT", ignoreCase = true) ->
+                        "The video source took too long to respond. Try again in a moment."
+                    error.errorCodeName.contains("FILE_NOT_FOUND", ignoreCase = true) ->
+                        "The video file or source could not be found. Choose another source or file."
+                    error.errorCodeName.contains("DECODING", ignoreCase = true) ->
+                        "This video format may not be supported by your device."
+                    error.errorCodeName.contains("PARSING", ignoreCase = true) ->
+                        "The video appears to be invalid or damaged."
+                    else -> "DRAXZIX couldn't play this video. Check the file or source, then try again."
+                }
+                controlsVisible = true
+            }
+        }
+        player.addListener(errorListener)
+        onDispose { player.removeListener(errorListener) }
+    }
+
     LaunchedEffect(selectedVideo) {
         val uri = selectedVideo
+        playbackError = null
         if (uri == null) player.clearMediaItems()
         else {
             player.setMediaItem(MediaItem.fromUri(uri))
@@ -1036,6 +1062,32 @@ private fun DraxzixHome() {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(formatTime(seekPreview?.toLong() ?: position), color = Color.White, fontSize = 11.sp)
                                 Text(formatTime(duration), color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    playbackError?.let { message ->
+                        Column(
+                            modifier = Modifier.align(Alignment.Center)
+                                .padding(20.dp)
+                                .background(Color(0xF0111827), RoundedCornerShape(16.dp))
+                                .padding(18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.ErrorOutline, contentDescription = null,
+                                tint = Color(0xFFFFA6A6), modifier = Modifier.size(28.dp))
+                            Text("PLAYBACK ISSUE", color = Color.White,
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(message, color = Muted, fontSize = 12.sp)
+                            Button(onClick = {
+                                playbackError = null
+                                player.prepare()
+                                player.playWhenReady = true
+                                controlsVisible = true
+                            }, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("TRY AGAIN", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
