@@ -94,7 +94,7 @@ class PluginRepository(context: Context) {
 }
 
 @androidx.compose.runtime.Composable
-fun PluginStoreDialog(onDismiss: () -> Unit) {
+fun PluginStoreDialog(onDismiss: () -> Unit, onOpenCommunityPolicy: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val store = androidx.compose.runtime.remember { PluginRepository(context) }
@@ -126,6 +126,25 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
             ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        "COMMUNITY PLUGINS ARE THIRD-PARTY PROJECTS",
+                        color = androidx.compose.ui.graphics.Color(0xFF2583FF),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                    )
+                    androidx.compose.material3.Text(
+                        "Listings are independently maintained and are not official DRAXZIX integrations unless marked official.",
+                        color = androidx.compose.ui.graphics.Color(0xFF9AA8BD),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                    )
+                    androidx.compose.material3.TextButton(onClick = onOpenCommunityPolicy) {
+                        androidx.compose.material3.Text("VIEW COMMUNITY & COPYRIGHT POLICY")
+                    }
+                }
+
                 androidx.compose.foundation.layout.Row(
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
                 ) {
@@ -168,18 +187,38 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
                                         color = androidx.compose.ui.graphics.Color(0xFF2583FF),
                                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall
                                     )
-                                }
-                                androidx.compose.material3.TextButton(
-                                    enabled = !exists,
-                                    onClick = {
-                                        store.install(plugin)
-                                        refresh()
-                                    }
-                                ) {
+                                } else {
                                     androidx.compose.material3.Text(
-                                        if (exists) "INSTALLED" else "INSTALL",
-                                        color = androidx.compose.ui.graphics.Color(0xFF2583FF)
+                                        "COMMUNITY PLUGIN • THIRD-PARTY",
+                                        color = androidx.compose.ui.graphics.Color(0xFFFFB454),
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall
                                     )
+                                }
+                                androidx.compose.foundation.layout.Row(
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.TextButton(
+                                        enabled = !exists,
+                                        onClick = {
+                                            store.install(plugin)
+                                            refresh()
+                                        }
+                                    ) {
+                                        androidx.compose.material3.Text(
+                                            if (exists) "INSTALLED" else "INSTALL",
+                                            color = androidx.compose.ui.graphics.Color(0xFF2583FF)
+                                        )
+                                    }
+                                    if (!plugin.repositoryUrl.startsWith("builtin://")) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { reportCommunityPlugin(context, plugin) }
+                                        ) {
+                                            androidx.compose.material3.Text(
+                                                "REPORT",
+                                                color = androidx.compose.ui.graphics.Color(0xFFFFB454)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             androidx.compose.material3.HorizontalDivider(
@@ -211,23 +250,43 @@ fun PluginStoreDialog(onDismiss: () -> Unit) {
                                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall
                                     )
                                 }
-                                androidx.compose.material3.Switch(
-                                    checked = plugin.enabled,
-                                    onCheckedChange = { enabled ->
-                                        store.setEnabled(plugin.id, enabled)
-                                        refresh()
+                                androidx.compose.foundation.layout.Column {
+                                    if (!plugin.repositoryUrl.startsWith("builtin://")) {
+                                        androidx.compose.material3.Text(
+                                            "COMMUNITY • THIRD-PARTY",
+                                            color = androidx.compose.ui.graphics.Color(0xFFFFB454),
+                                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                                        )
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { reportCommunityPlugin(context, plugin) }
+                                        ) {
+                                            androidx.compose.material3.Text("REPORT PLUGIN")
+                                        }
+                                    } else {
+                                        androidx.compose.material3.Text(
+                                            "OFFICIAL",
+                                            color = androidx.compose.ui.graphics.Color(0xFF2583FF),
+                                            style = androidx.compose.material3.MaterialTheme.typography.labelSmall
+                                        )
                                     }
-                                )
-                                androidx.compose.material3.TextButton(
-                                    onClick = {
-                                        store.uninstall(plugin.id)
-                                        refresh()
-                                    }
-                                ) {
-                                    androidx.compose.material3.Text(
-                                        "REMOVE",
-                                        color = androidx.compose.ui.graphics.Color(0xFF9AA8BD)
+                                    androidx.compose.material3.Switch(
+                                        checked = plugin.enabled,
+                                        onCheckedChange = { enabled ->
+                                            store.setEnabled(plugin.id, enabled)
+                                            refresh()
+                                        }
                                     )
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            store.uninstall(plugin.id)
+                                            refresh()
+                                        }
+                                    ) {
+                                        androidx.compose.material3.Text(
+                                            "REMOVE",
+                                            color = androidx.compose.ui.graphics.Color(0xFF9AA8BD)
+                                        )
+                                    }
                                 }
                             }
                         }
