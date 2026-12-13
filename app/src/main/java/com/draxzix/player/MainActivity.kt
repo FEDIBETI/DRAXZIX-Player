@@ -386,6 +386,7 @@ private fun DraxzixHome() {
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showSeriesLibrary by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showCommunityPolicy by remember { mutableStateOf(false) }
     var autoUpdateChecks by remember { mutableStateOf(context.getSharedPreferences("draxzix_settings", Context.MODE_PRIVATE).getBoolean("auto_update_checks", true)) }
@@ -737,7 +738,36 @@ private fun DraxzixHome() {
                 val enabled = savedLibraryItems.firstOrNull { it.uri == uri }?.favorite != true
                 updateLibraryItem(uri, title, favorite = enabled)
             },
+            onOpenSeries = { showLibrary = false; showSeriesLibrary = true },
             onBack = { showLibrary = false }
+        )
+    } else if (showSeriesLibrary && !isFullscreen) {
+        SeriesLibraryScreen(
+            savedItems = savedLibraryItems,
+            onPlay = { saved ->
+                if (saved.providerId == "archive" && saved.uri.startsWith("archive:")) {
+                    coroutineScope.launch {
+                        runCatching { resolveInternetArchiveMedia(saved.uri.removePrefix("archive:")) }
+                            .onSuccess { mediaUrl ->
+                                selectedTitle = saved.title
+                                selectedVideo = Uri.parse(mediaUrl)
+                                showSeriesLibrary = false
+                                controlsVisible = true
+                            }
+                            .onFailure { error ->
+                                android.widget.Toast.makeText(context,
+                                    error.message ?: "Could not open this episode.",
+                                    android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }
+                } else {
+                    selectedTitle = saved.title
+                    selectedVideo = Uri.parse(saved.uri)
+                    showSeriesLibrary = false
+                    controlsVisible = true
+                }
+            },
+            onBack = { showSeriesLibrary = false; showLibrary = true }
         )
     } else if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
