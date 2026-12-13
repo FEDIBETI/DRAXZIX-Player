@@ -50,12 +50,12 @@ private fun loadSeriesEntries(context: Context): List<SeriesEntry> {
         (0 until root.length()).mapNotNull seriesLoop@ { index ->
             val series = root.optJSONObject(index) ?: return@seriesLoop null
             val name = series.optString("name").trim()
-            if (name.isBlank()) return@mapNotNull null
+            if (name.isBlank()) return@seriesLoop null
             val seasonsJson = series.optJSONArray("seasons") ?: JSONArray()
             val seasons = (0 until seasonsJson.length()).mapNotNull seasonLoop@ { seasonIndex ->
                 val season = seasonsJson.optJSONObject(seasonIndex) ?: return@seasonLoop null
                 val number = season.optInt("number", -1)
-                if (number < 1) return@mapNotNull null
+                if (number < 1) return@seasonLoop null
                 val episodesJson = season.optJSONArray("episodes") ?: JSONArray()
                 val episodes = (0 until episodesJson.length()).mapNotNull episodeLoop@ { episodeIndex ->
                     val episode = episodesJson.optJSONObject(episodeIndex) ?: return@episodeLoop null
