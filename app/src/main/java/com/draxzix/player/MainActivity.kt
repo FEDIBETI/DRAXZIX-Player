@@ -187,6 +187,10 @@ private fun SettingsScreen(
     onOpenPlugins: () -> Unit,
     onOpenCommunityPolicy: () -> Unit,
     onOpenSubtitles: () -> Unit,
+    preferredAudioLanguage: String,
+    onPreferredAudioLanguageChange: (String) -> Unit,
+    preferredSubtitleLanguage: String,
+    onPreferredSubtitleLanguageChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -218,6 +222,23 @@ private fun SettingsScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("PLAYER", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Text("Playback gestures, speed controls, screen fit, audio tracks and watch progress are available from the player.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = preferredAudioLanguage,
+                    onValueChange = onPreferredAudioLanguageChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Preferred audio language") },
+                    placeholder = { Text("en, hi, fr…") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = preferredSubtitleLanguage,
+                    onValueChange = onPreferredSubtitleLanguageChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Preferred subtitle language") },
+                    placeholder = { Text("en, hi, fr…") },
+                    singleLine = true
+                )
+                Text("Use a language code such as en, hi, es or fr. Leave blank to let the video choose.", color = Muted, fontSize = 10.sp)
                 OutlinedButton(onClick = onOpenSubtitles, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Subtitles, contentDescription = null, tint = Blue)
                     Spacer(Modifier.width(8.dp))
@@ -381,6 +402,14 @@ private fun DraxzixHome() {
     var isPlaying by remember { mutableStateOf(false) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var isFullscreen by remember { mutableStateOf(false) }
+    var preferredAudioLanguage by remember {
+        mutableStateOf(context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+            .getString("preferred_audio_language", "") ?: "")
+    }
+    var preferredSubtitleLanguage by remember {
+        mutableStateOf(context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+            .getString("preferred_subtitle_language", "") ?: "")
+    }
     var playbackSpeed by remember {
         mutableFloatStateOf(
             context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
@@ -601,6 +630,14 @@ private fun DraxzixHome() {
         playbackError = null
         if (uri == null) player.clearMediaItems()
         else {
+            val trackParameters = player.trackSelectionParameters.buildUpon()
+            preferredAudioLanguage.trim().takeIf { it.isNotEmpty() }?.let {
+                trackParameters.setPreferredAudioLanguage(it)
+            }
+            preferredSubtitleLanguage.trim().takeIf { it.isNotEmpty() }?.let {
+                trackParameters.setPreferredTextLanguage(it)
+            }
+            player.trackSelectionParameters = trackParameters.build()
             player.setMediaItem(MediaItem.fromUri(uri))
             player.prepare()
             val saved = watchEntries.firstOrNull { it.uri == uri.toString() && !it.completed }
@@ -735,6 +772,20 @@ private fun DraxzixHome() {
             onOpenPlugins = { showSettings = false; showPluginStore = true },
             onOpenCommunityPolicy = { showSettings = false; showCommunityPolicy = true },
             onOpenSubtitles = { showSettings = false; showSubtitleSettings = true },
+            preferredAudioLanguage = preferredAudioLanguage,
+            onPreferredAudioLanguageChange = { value ->
+                val normalized = value.trim().lowercase().take(12)
+                preferredAudioLanguage = normalized
+                context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                    .edit().putString("preferred_audio_language", normalized).apply()
+            },
+            preferredSubtitleLanguage = preferredSubtitleLanguage,
+            onPreferredSubtitleLanguageChange = { value ->
+                val normalized = value.trim().lowercase().take(12)
+                preferredSubtitleLanguage = normalized
+                context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                    .edit().putString("preferred_subtitle_language", normalized).apply()
+            },
             onBack = { showSettings = false }
         )
     } else if (showLibrary && !isFullscreen) {
