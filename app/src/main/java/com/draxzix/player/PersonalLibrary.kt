@@ -176,7 +176,7 @@ internal fun PersonalLibraryScreen(
                                 color = LibraryMuted, fontSize = 10.sp
                             )
                             LinearProgressIndicator(
-                                progress = { if (watched.completed) 1f else progress },
+                                progress = if (watched.completed) 1f else progress,
                                 modifier = Modifier.fillMaxWidth(),
                                 color = LibraryBlue,
                                 trackColor = Color(0xFF273449)
