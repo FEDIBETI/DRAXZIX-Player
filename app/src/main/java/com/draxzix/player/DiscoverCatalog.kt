@@ -83,7 +83,7 @@ fun DiscoverCatalogScreen(
     val context = LocalContext.current
     val archiveEnabled = "archive" in installedProviderIds
     val categories = listOf("For you", "Movies", "Shows", "Documentaries", "Animation", "Recently added")
-    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled) {
+    LaunchedEffect(searchQuery, selectedCategory, archiveEnabled, sortOrder) {
         // Every key change cancels the previous request. Reset the visible state
         // immediately so a cancelled request cannot leave the loading indicator stuck.
         isLoading = false
@@ -97,7 +97,8 @@ fun DiscoverCatalogScreen(
                 isLoading = true
                 val results = searchInternetArchive(
                     query = searchQuery,
-                    category = selectedCategory
+                    category = selectedCategory,
+                    sortOrder = sortOrder
                 )
                 // LaunchedEffect cancellation prevents stale results from being applied.
                 onlineItems = results
@@ -389,7 +390,7 @@ fun DiscoverCatalogScreen(
 }
 
 
-private suspend fun searchInternetArchive(query: String, category: String): List<DiscoverItem> =
+private suspend fun searchInternetArchive(query: String, category: String, sortOrder: String): List<DiscoverItem> =
     withContext(Dispatchers.IO) {
         val mediaFilter = when (category) {
             "Shows" -> "mediatype:tv"
@@ -405,7 +406,11 @@ private suspend fun searchInternetArchive(query: String, category: String): List
         val searchExpression = if (escaped.isBlank()) mediaFilter
             else "$mediaFilter AND (title:($escaped) OR description:($escaped))"
         val encoded = URLEncoder.encode(searchExpression, "UTF-8")
-        val sort = if (category == "Recently added") "&sort%5B%5D=publicdate+desc" else ""
+        val sort = when {
+            sortOrder == "Newest" || category == "Recently added" -> "&sort%5B%5D=publicdate+desc"
+            sortOrder == "A–Z" -> "&sort%5B%5D=title+asc"
+            else -> ""
+        }
         val endpoint = "https://archive.org/advancedsearch.php?q=$encoded&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=description&fl%5B%5D=mediatype&fl%5B%5D=publicdate&rows=30&page=1&output=json$sort"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
