@@ -2,6 +2,17 @@
 
 **DRAXZIX Player — V1.1.0 Development (Eclipse Edition)** is an Android video player with a dark Eclipse interface, electric-blue accents, and a feature-rich local playback experience.
 
+## Official DRAXZIX Website
+
+Explore the official DRAXZIX website for product information, screenshots, updates, and the community hub:
+
+- **[DRAXZIX Official Website](https://fedibeti.github.io/DRAXZIX-Website/)**
+- [Community & Plugin Hub](https://fedibeti.github.io/DRAXZIX-Website/community.html)
+
+## About the creator
+
+DRAXZIX is developed by [FEDIBETI](https://github.com/FEDIBETI). Visit the official website above to learn more about the project and its community.
+
 ## V1.0.0 features
 
 - Local video playback powered by AndroidX Media3 / ExoPlayer
