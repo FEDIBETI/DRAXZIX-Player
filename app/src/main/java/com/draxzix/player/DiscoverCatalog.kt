@@ -77,6 +77,8 @@ fun DiscoverCatalogScreen(
     var selectedArchiveYear by remember { mutableStateOf("All dates") }
     var archiveDateMenuExpanded by remember { mutableStateOf(false) }
     var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
+    // Preserve year choices when selecting a year narrows the source query.
+    var knownArchiveYears by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var resolvingItemId by remember { mutableStateOf<String?>(null) }
@@ -105,6 +107,9 @@ fun DiscoverCatalogScreen(
                 )
                 // LaunchedEffect cancellation prevents stale results from being applied.
                 onlineItems = results
+                knownArchiveYears = knownArchiveYears + results.mapNotNull {
+                    it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) }
+                }
             } catch (cancelled: CancellationException) {
                 // Cancellation is normal when the query changes or Discover leaves.
                 // Never turn it into a user-facing source error.
@@ -123,9 +128,10 @@ fun DiscoverCatalogScreen(
         }
     }
     val allItems = items + onlineItems
-    val availableArchiveYears = remember(allItems) {
-        allItems.mapNotNull { it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) } }
-            .distinct().sortedDescending()
+    val availableArchiveYears = remember(allItems, knownArchiveYears) {
+        (knownArchiveYears + allItems.mapNotNull {
+            it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) }
+        }).sortedDescending()
     }
     val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider, selectedArchiveYear) {
         allItems.distinctBy { it.id }.filter { item ->
@@ -150,6 +156,8 @@ fun DiscoverCatalogScreen(
         }
     }
     val connectedProviders = discoverProviders.filter { it.id in installedProviderIds }
+    val hasActiveFilters = searchQuery.isNotBlank() || selectedCategory != "For you" ||
+        selectedProvider != "all" || sortOrder != "Recommended" || selectedArchiveYear != "All dates"
 
     Column(
         modifier = Modifier.fillMaxSize().background(DiscoverBackground)
@@ -234,6 +242,17 @@ fun DiscoverCatalogScreen(
                             labelColor = DiscoverMuted
                         )
                     )
+                }
+            }
+            if (hasActiveFilters) {
+                TextButton(onClick = {
+                    searchQuery = ""
+                    selectedCategory = "For you"
+                    selectedProvider = "all"
+                    sortOrder = "Recommended"
+                    selectedArchiveYear = "All dates"
+                }) {
+                    Text("CLEAR ALL FILTERS", color = DiscoverBlue, fontSize = 10.sp)
                 }
             }
         }
