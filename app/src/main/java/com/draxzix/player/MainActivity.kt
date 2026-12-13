@@ -417,7 +417,18 @@ private fun DraxzixHome() {
                 .takeIf { it in listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f) } ?: 1f
         )
     }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var resizeMode by remember {
+        mutableIntStateOf(
+            context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                .getInt("resize_mode", AspectRatioFrameLayout.RESIZE_MODE_FIT)
+                .takeIf { it in listOf(
+                    AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                    AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                    AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
+                ) } ?: AspectRatioFrameLayout.RESIZE_MODE_FIT
+        )
+    }
     var showSpeedMenu by remember { mutableStateOf(false) }
     var showResizeMenu by remember { mutableStateOf(false) }
     var showSleepMenu by remember { mutableStateOf(false) }
@@ -1148,7 +1159,7 @@ private fun DraxzixHome() {
                                     player.seekTo(min(total, player.currentPosition + 10_000L))
                                 }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 TextButton(
                                     onClick = {
                                         TrackSelectionDialogBuilder(context, "Audio track", player, C.TRACK_TYPE_AUDIO)
@@ -1163,6 +1174,26 @@ private fun DraxzixHome() {
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("SUBTITLES", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                Box(Modifier.weight(1f)) {
+                                    TextButton(onClick = { showResizeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                        Text("SCREEN FIT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    DropdownMenu(expanded = showResizeMenu, onDismissRequest = { showResizeMenu = false }) {
+                                        listOf(
+                                            "Fit" to AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                                            "Fill" to AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                                            "Zoom" to AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                                            "Stretch" to AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
+                                        ).forEach { (label, mode) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                                                resizeMode = mode
+                                                context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                                                    .edit().putInt("resize_mode", mode).apply()
+                                                showResizeMenu = false
+                                            })
+                                        }
+                                    }
+                                }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(formatTime(seekPreview?.toLong() ?: position), color = Color.White, fontSize = 11.sp)
@@ -1348,6 +1379,8 @@ private fun DraxzixHome() {
                                 ).forEach { (label, mode) ->
                                     DropdownMenuItem(text = { Text(label) }, onClick = {
                                         resizeMode = mode
+                                        context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
+                                            .edit().putInt("resize_mode", mode).apply()
                                         showResizeMenu = false
                                     })
                                 }
