@@ -189,7 +189,7 @@ internal fun PersonalLibraryScreen(
                                 watched.durationMs.toFloat()).coerceIn(0f, 1f)
                             Text(
                                 if (watched.completed) "COMPLETED" else
-                                    "${formatTime(watched.positionMs)} / ${formatTime(watched.durationMs)}",
+                                    "${formatLibraryTime(watched.positionMs)} / ${formatLibraryTime(watched.durationMs)}",
                                 color = LibraryMuted, fontSize = 10.sp
                             )
                             LinearProgressIndicator(
@@ -228,4 +228,14 @@ internal fun PersonalLibraryScreen(
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+
+private fun formatLibraryTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) String.format("%d:%02d:%02d", hours, minutes, seconds)
+        else String.format("%d:%02d", minutes, seconds)
 }
