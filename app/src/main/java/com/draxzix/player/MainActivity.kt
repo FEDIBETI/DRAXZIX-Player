@@ -191,6 +191,8 @@ private fun SettingsScreen(
     onPreferredAudioLanguageChange: (String) -> Unit,
     preferredSubtitleLanguage: String,
     onPreferredSubtitleLanguageChange: (String) -> Unit,
+    tmdbAccessToken: String,
+    onTmdbAccessTokenChange: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -244,6 +246,23 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("SUBTITLE APPEARANCE", color = Color.White)
                 }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("METADATA & CINEMA", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Connect TMDB for movie and series information, artwork, trending titles and search. TMDB does not provide playback streams.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = tmdbAccessToken,
+                    onValueChange = onTmdbAccessTokenChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("TMDB API Read Access Token") },
+                    placeholder = { Text("Paste your personal read access token") },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Text("Keep this token private. It is stored in this app's private settings. You can clear it at any time.", color = Muted, fontSize = 10.sp)
+                Text("TMDB API use is subject to TMDB's terms and attribution requirements.", color = Muted, fontSize = 10.sp)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -410,6 +429,10 @@ private fun DraxzixHome() {
         mutableStateOf(context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
             .getString("preferred_subtitle_language", "") ?: "")
     }
+    var tmdbAccessToken by remember {
+        mutableStateOf(context.getSharedPreferences("draxzix_metadata_settings", Context.MODE_PRIVATE)
+            .getString("tmdb_read_access_token", "") ?: "")
+    }
     var playbackSpeed by remember {
         mutableFloatStateOf(
             context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
@@ -434,6 +457,7 @@ private fun DraxzixHome() {
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+    var showCinema by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var showSeriesLibrary by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -797,6 +821,13 @@ private fun DraxzixHome() {
                 context.getSharedPreferences("draxzix_player_preferences", Context.MODE_PRIVATE)
                     .edit().putString("preferred_subtitle_language", normalized).apply()
             },
+            tmdbAccessToken = tmdbAccessToken,
+            onTmdbAccessTokenChange = { value ->
+                val normalized = value.trim().take(4096)
+                tmdbAccessToken = normalized
+                context.getSharedPreferences("draxzix_metadata_settings", Context.MODE_PRIVATE)
+                    .edit().putString("tmdb_read_access_token", normalized).apply()
+            },
             onBack = { showSettings = false }
         )
     } else if (showLibrary && !isFullscreen) {
@@ -867,6 +898,27 @@ private fun DraxzixHome() {
                 }
             },
             onBack = { showSeriesLibrary = false; showLibrary = true }
+        )
+    } else if (showCinema && !isFullscreen) {
+        CinemaCatalogScreen(
+            tmdbAccessToken = tmdbAccessToken,
+            onBack = { showCinema = false },
+            onPlayArchive = { identifier, title ->
+                coroutineScope.launch {
+                    runCatching { resolveInternetArchiveMedia(identifier) }
+                        .onSuccess { mediaUrl ->
+                            selectedTitle = title
+                            selectedVideo = Uri.parse(mediaUrl)
+                            showCinema = false
+                            controlsVisible = true
+                        }
+                        .onFailure { error ->
+                            android.widget.Toast.makeText(context,
+                                error.message ?: "Could not open this archive title.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
         )
     } else if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
@@ -953,6 +1005,12 @@ private fun DraxzixHome() {
                 Icon(Icons.Default.Explore, contentDescription = null, tint = Blue)
                 Spacer(Modifier.width(6.dp))
                 Text("DISCOVER", color = Color.White)
+            }
+            OutlinedButton(onClick = { showCinema = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Movie, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("CINEMA & METADATA", color = Color.White)
             }
             OutlinedButton(onClick = { showLibrary = true },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
