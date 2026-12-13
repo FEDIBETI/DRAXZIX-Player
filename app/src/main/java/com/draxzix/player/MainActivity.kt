@@ -12,9 +12,11 @@ import android.os.Bundle
 import android.os.Build
 import android.util.Rational
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -263,6 +266,11 @@ private fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("ABOUT", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher),
+                    contentDescription = "DRAXZIX official logo",
+                    modifier = Modifier.size(56.dp)
+                )
                 Text("DRAXZIX Player", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text("Version $versionName", color = Muted, fontSize = 12.sp)
                 HorizontalDivider(color = Color(0xFF263247))
@@ -395,6 +403,36 @@ private fun DraxzixHome() {
     var resumePrompt by remember { mutableStateOf<WatchEntry?>(null) }
     val latestEntries = rememberUpdatedState(watchEntries)
     val player = remember { ExoPlayer.Builder(context).build() }
+
+    fun closeCurrentVideo() {
+        val uri = selectedVideo ?: return
+        val total = player.duration.takeIf { it > 0L } ?: 0L
+        val current = player.currentPosition.coerceAtLeast(0L)
+        if (total > 0L) {
+            val finished = current >= (total * 0.95f).toLong()
+            val entry = WatchEntry(
+                uri.toString(),
+                selectedTitle.ifBlank { "Untitled video" },
+                if (finished) total else current,
+                total,
+                finished
+            )
+            watchEntries = (watchEntries.filterNot { it.uri == entry.uri } + entry)
+                .sortedByDescending { it.positionMs }
+            saveWatchEntries(context, watchEntries)
+        }
+        player.pause()
+        player.clearMediaItems()
+        selectedVideo = null
+        selectedTitle = ""
+        isFullscreen = false
+        controlsVisible = true
+        isFastForwarding = false
+    }
+
+    BackHandler(enabled = selectedVideo != null) {
+        if (isFullscreen) isFullscreen = false else closeCurrentVideo()
+    }
 
     fun runUpdateCheck() {
         if (isCheckingUpdates) return
@@ -658,11 +696,19 @@ private fun DraxzixHome() {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (!isFullscreen) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
-                    fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher),
+                    contentDescription = "DRAXZIX official logo",
+                    modifier = Modifier.size(54.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("DRAXZIX", color = Color.White, fontSize = 29.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                    Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                }
             }
         }
         if (!isFullscreen) {
@@ -811,6 +857,17 @@ private fun DraxzixHome() {
                         )
                     })
                     if (controlsVisible) {
+                        IconButton(
+                            onClick = { closeCurrentVideo() },
+                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                                .background(Color(0xB8000000), RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = "Close video and return to DRAXZIX",
+                                tint = Color.White
+                            )
+                        }
                         Row(Modifier.align(Alignment.TopEnd).padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
