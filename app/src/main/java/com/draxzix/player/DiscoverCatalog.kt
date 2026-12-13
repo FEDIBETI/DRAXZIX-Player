@@ -74,6 +74,8 @@ fun DiscoverCatalogScreen(
     var selectedCategory by remember { mutableStateOf("For you") }
     var selectedProvider by remember { mutableStateOf("all") }
     var sortOrder by remember { mutableStateOf("Recommended") }
+    var selectedArchiveYear by remember { mutableStateOf("All dates") }
+    var archiveDateMenuExpanded by remember { mutableStateOf(false) }
     var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -120,11 +122,16 @@ fun DiscoverCatalogScreen(
         }
     }
     val allItems = items + onlineItems
-    val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider) {
+    val availableArchiveYears = remember(allItems) {
+        allItems.mapNotNull { it.publicDate.take(4).takeIf { year -> year.matches(Regex("\\d{4}")) } }
+            .distinct().sortedDescending()
+    }
+    val filteredItems = remember(allItems, searchQuery, selectedCategory, selectedProvider, selectedArchiveYear) {
         allItems.distinctBy { it.id }.filter { item ->
             (searchQuery.isBlank() || item.title.contains(searchQuery, true) ||
                 item.description.contains(searchQuery, true)) &&
                 (selectedProvider == "all" || item.providerId == selectedProvider) &&
+                (selectedArchiveYear == "All dates" || item.publicDate.startsWith(selectedArchiveYear)) &&
                 (selectedCategory == "For you" || selectedCategory == "Recently added" ||
                     when (selectedCategory) {
                         "Documentaries" -> item.contentType.equals("Documentary", true)
@@ -227,6 +234,34 @@ fun DiscoverCatalogScreen(
                         )
                     )
                 }
+            }
+        }
+
+        if (archiveEnabled && availableArchiveYears.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("INTERNET ARCHIVE DATE", color = DiscoverMuted, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Box {
+                    OutlinedButton(onClick = { archiveDateMenuExpanded = true }) {
+                        Text(selectedArchiveYear, color = Color.White, fontSize = 12.sp)
+                    }
+                    DropdownMenu(
+                        expanded = archiveDateMenuExpanded,
+                        onDismissRequest = { archiveDateMenuExpanded = false }
+                    ) {
+                        (listOf("All dates") + availableArchiveYears).forEach { year ->
+                            DropdownMenuItem(
+                                text = { Text(year) },
+                                onClick = {
+                                    selectedArchiveYear = year
+                                    archiveDateMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Text("Filters by the item's Internet Archive publication date, not its original release year.",
+                    color = DiscoverMuted, fontSize = 11.sp, lineHeight = 16.sp)
             }
         }
 
