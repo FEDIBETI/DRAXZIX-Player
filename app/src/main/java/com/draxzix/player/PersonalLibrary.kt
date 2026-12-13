@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +34,35 @@ internal data class LibrarySavedItem(
     val thumbnailUrl: String? = null
 )
 
+internal data class LibraryCollection(val name: String, val itemUris: Set<String> = emptySet())
+
+internal fun loadLibraryCollections(context: Context): List<LibraryCollection> {
+    val raw = context.getSharedPreferences("draxzix_personal_library", Context.MODE_PRIVATE)
+        .getString("collections", "[]") ?: "[]"
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name").trim()
+            if (name.isBlank()) null else {
+                val uris = item.optJSONArray("itemUris") ?: JSONArray()
+                LibraryCollection(name, (0 until uris.length()).map { uris.optString(it) }.filter { it.isNotBlank() }.toSet())
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+internal fun saveLibraryCollections(context: Context, collections: List<LibraryCollection>) {
+    val array = JSONArray()
+    collections.forEach { collection ->
+        array.put(JSONObject().apply {
+            put("name", collection.name)
+            put("itemUris", JSONArray().apply { collection.itemUris.forEach { put(it) } })
+        })
+    }
+    context.getSharedPreferences("draxzix_personal_library", Context.MODE_PRIVATE)
+        .edit().putString("collections", array.toString()).apply()
+}
 internal data class LibraryHistoryEntry(
     val uri: String,
     val title: String,
@@ -90,7 +120,12 @@ internal fun PersonalLibraryScreen(
     onToggleFavorite: (String, String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    var collections by remember { mutableStateOf(loadLibraryCollections(context)) }
     var selectedSection by remember { mutableStateOf("Continue") }
+    var showCreateCollection by remember { mutableStateOf(false) }
+    var newCollectionName by remember { mutableStateOf("") }
+    var collectionMenuUri by remember { mutableStateOf<String?>(null) }
     val sections = listOf("Continue", "Watchlist", "Favorites", "History")
     val historyByUri = history.associateBy { it.uri }
     val savedByUri = savedItems.associateBy { it.uri }
@@ -98,7 +133,8 @@ internal fun PersonalLibraryScreen(
         "Continue" -> history.filter { !it.completed && it.positionMs > 0L }.map { it.uri }
         "Watchlist" -> savedItems.filter { it.watchlist }.map { it.uri }
         "Favorites" -> savedItems.filter { it.favorite }.map { it.uri }
-        else -> history.sortedByDescending { it.positionMs }.map { it.uri }
+        "History" -> history.sortedByDescending { it.positionMs }.map { it.uri }
+        else -> collections.firstOrNull { it.name == selectedSection }?.itemUris?.toList() ?: emptyList()
     }.distinct()
 
     Column(
@@ -127,6 +163,22 @@ internal fun PersonalLibraryScreen(
                         labelColor = LibraryMuted
                     )
                 )
+            }
+        }        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            collections.forEach { collection ->
+                FilterChip(
+                    selected = selectedSection == collection.name,
+                    onClick = { selectedSection = collection.name },
+                    label = { Text(collection.name, fontSize = 10.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Color(0xFF17345D),
+                        selectedLabelColor = Color.White,
+                        labelColor = LibraryMuted
+                    )
+                )
+            }
+            OutlinedButton(onClick = { newCollectionName = ""; showCreateCollection = true }) {
+                Text("+ COLLECTION", fontSize = 10.sp, color = LibraryBlue)
             }
         }
         Text("${visibleUris.size} ITEMS", color = LibraryMuted, fontSize = 10.sp,
@@ -220,6 +272,32 @@ internal fun PersonalLibraryScreen(
                             TextButton(onClick = { onToggleFavorite(uri, title) }) {
                                 Icon(Icons.Default.Favorite, contentDescription = null,
                                     tint = if (saved?.favorite == true) Color(0xFFFF6B88) else LibraryMuted)
+                            }                            Box {
+                                TextButton(onClick = { collectionMenuUri = uri }) {
+                                    Text("ADD TO", color = LibraryBlue, fontSize = 9.sp)
+                                }
+                                DropdownMenu(expanded = collectionMenuUri == uri,
+                                    onDismissRequest = { collectionMenuUri = null }) {
+                                    if (collections.isEmpty()) {
+                                        DropdownMenuItem(text = { Text("Create a collection first") },
+                                            onClick = { collectionMenuUri = null; showCreateCollection = true })
+                                    }
+                                    collections.forEach { collection ->
+                                        val contains = uri in collection.itemUris
+                                        DropdownMenuItem(
+                                            text = { Text((if (contains) "✓ " else "") + collection.name) },
+                                            onClick = {
+                                                collections = collections.map { item ->
+                                                    if (item.name == collection.name) item.copy(
+                                                        itemUris = if (contains) item.itemUris - uri else item.itemUris + uri
+                                                    ) else item
+                                                }
+                                                saveLibraryCollections(context, collections)
+                                                collectionMenuUri = null
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -227,6 +305,31 @@ internal fun PersonalLibraryScreen(
             }
         }
         Spacer(Modifier.height(12.dp))
+    }
+    if (showCreateCollection) {
+        AlertDialog(
+            onDismissRequest = { showCreateCollection = false },
+            containerColor = LibraryPanel,
+            title = { Text("New collection", color = Color.White) },
+            text = {
+                OutlinedTextField(value = newCollectionName, onValueChange = { newCollectionName = it },
+                    singleLine = true, label = { Text("Collection name") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = newCollectionName.trim()
+                    if (name.isNotBlank() && collections.none { it.name.equals(name, true) }) {
+                        collections = collections + LibraryCollection(name)
+                        saveLibraryCollections(context, collections)
+                        selectedSection = name
+                    }
+                    showCreateCollection = false
+                }) { Text("CREATE", color = LibraryBlue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCollection = false }) { Text("CANCEL", color = LibraryMuted) }
+            }
+        )
     }
 }
 
