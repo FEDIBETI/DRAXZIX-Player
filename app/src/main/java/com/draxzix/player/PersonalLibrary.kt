@@ -121,6 +121,7 @@ internal fun PersonalLibraryScreen(
     onPlay: (LibrarySavedItem) -> Unit,
     onToggleWatchlist: (String, String) -> Unit,
     onToggleFavorite: (String, String) -> Unit,
+    onOpenSeries: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -149,9 +150,12 @@ internal fun PersonalLibraryScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("MY LIBRARY", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Text("Your saved videos and watch activity", color = LibraryMuted, fontSize = 11.sp)
+            }
+            TextButton(onClick = onOpenSeries) {
+                Text("SERIES", color = LibraryBlue, fontSize = 10.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
