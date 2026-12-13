@@ -47,18 +47,18 @@ private fun loadSeriesEntries(context: Context): List<SeriesEntry> {
         .getString("series", "[]") ?: "[]"
     return runCatching {
         val root = JSONArray(raw)
-        (0 until root.length()).mapNotNull { index ->
-            val series = root.optJSONObject(index) ?: return@mapNotNull null
+        (0 until root.length()).mapNotNull seriesLoop@ { index ->
+            val series = root.optJSONObject(index) ?: return@seriesLoop null
             val name = series.optString("name").trim()
             if (name.isBlank()) return@mapNotNull null
             val seasonsJson = series.optJSONArray("seasons") ?: JSONArray()
-            val seasons = (0 until seasonsJson.length()).mapNotNull { seasonIndex ->
-                val season = seasonsJson.optJSONObject(seasonIndex) ?: return@mapNotNull null
+            val seasons = (0 until seasonsJson.length()).mapNotNull seasonLoop@ { seasonIndex ->
+                val season = seasonsJson.optJSONObject(seasonIndex) ?: return@seasonLoop null
                 val number = season.optInt("number", -1)
                 if (number < 1) return@mapNotNull null
                 val episodesJson = season.optJSONArray("episodes") ?: JSONArray()
-                val episodes = (0 until episodesJson.length()).mapNotNull { episodeIndex ->
-                    val episode = episodesJson.optJSONObject(episodeIndex) ?: return@mapNotNull null
+                val episodes = (0 until episodesJson.length()).mapNotNull episodeLoop@ { episodeIndex ->
+                    val episode = episodesJson.optJSONObject(episodeIndex) ?: return@episodeLoop null
                     val uri = episode.optString("uri")
                     if (uri.isBlank()) null else SeriesEpisode(
                         uri, episode.optString("title", "Untitled episode"),
