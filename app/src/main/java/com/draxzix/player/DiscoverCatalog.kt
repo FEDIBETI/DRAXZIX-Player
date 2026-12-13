@@ -47,7 +47,8 @@ data class DiscoverItem(
     val providerId: String,
     val thumbnailUrl: String? = null,
     val contentType: String = "Video",
-    val playbackUri: String? = null
+    val playbackUri: String? = null,
+    val publicDate: String = ""
 )
 
 data class DiscoverProvider(
@@ -72,6 +73,7 @@ fun DiscoverCatalogScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("For you") }
     var selectedProvider by remember { mutableStateOf("all") }
+    var sortOrder by remember { mutableStateOf("Recommended") }
     var onlineItems by remember { mutableStateOf<List<DiscoverItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -129,6 +131,13 @@ fun DiscoverCatalogScreen(
                         "Shows" -> item.contentType.equals("Show", true)
                         else -> item.contentType.equals("Movie", true)
                     })
+        }
+    }
+    val sortedItems = remember(filteredItems, sortOrder) {
+        when (sortOrder) {
+            "Newest" -> filteredItems.sortedByDescending { it.publicDate }
+            "A–Z" -> filteredItems.sortedBy { it.title.lowercase() }
+            else -> filteredItems
         }
     }
     val connectedProviders = discoverProviders.filter { it.id in installedProviderIds }
@@ -191,6 +200,25 @@ fun DiscoverCatalogScreen(
                         selected = selectedCategory == category,
                         onClick = { selectedCategory = category },
                         label = { Text(category, fontSize = 11.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFF17345D),
+                            selectedLabelColor = Color.White,
+                            labelColor = DiscoverMuted
+                        )
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("SORT RESULTS", color = DiscoverMuted, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Recommended", "Newest", "A–Z").forEach { option ->
+                    FilterChip(
+                        selected = sortOrder == option,
+                        onClick = { sortOrder = option },
+                        label = { Text(option, fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Color(0xFF17345D),
                             selectedLabelColor = Color.White,
@@ -266,7 +294,7 @@ fun DiscoverCatalogScreen(
                         Text(loadError ?: "Unknown error", color = DiscoverMuted, fontSize = 12.sp)
                     }
                 }
-            } else if (filteredItems.isEmpty()) {
+            } else if (sortedItems.isEmpty()) {
                 Surface(color = DiscoverPanel, shape = RoundedCornerShape(16.dp)) {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 26.dp, horizontal = 18.dp),
@@ -287,7 +315,7 @@ fun DiscoverCatalogScreen(
                     }
                 }
             } else {
-                filteredItems.forEach { item ->
+                sortedItems.forEach { item ->
                     Surface(color = DiscoverPanel, shape = RoundedCornerShape(14.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(14.dp),
@@ -419,7 +447,8 @@ private suspend fun searchInternetArchive(query: String, category: String): List
                             else -> "Movie"
                         }
                     },
-                    playbackUri = "https://archive.org/details/${Uri.encode(identifier)}"
+                    playbackUri = "https://archive.org/details/${Uri.encode(identifier)}",
+                    publicDate = doc.optString("publicdate")
                 )
             }
         } finally {
