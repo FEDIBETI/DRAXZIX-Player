@@ -434,6 +434,7 @@ private fun DraxzixHome() {
     var showSleepMenu by remember { mutableStateOf(false) }
     var showPluginStore by remember { mutableStateOf(false) }
     var showDiscover by remember { mutableStateOf(false) }
+    var showPublicDomainCinema by remember { mutableStateOf(false) }
     var showLibrary by remember { mutableStateOf(false) }
     var showSeriesLibrary by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -868,6 +869,26 @@ private fun DraxzixHome() {
             },
             onBack = { showSeriesLibrary = false; showLibrary = true }
         )
+    } else if (showPublicDomainCinema && !isFullscreen) {
+        PublicDomainCinemaScreen(
+            onBack = { showPublicDomainCinema = false },
+            onPlayArchive = { identifier, title ->
+                coroutineScope.launch {
+                    runCatching { resolveInternetArchiveMedia(identifier) }
+                        .onSuccess { mediaUrl ->
+                            selectedTitle = title
+                            selectedVideo = Uri.parse(mediaUrl)
+                            showPublicDomainCinema = false
+                            controlsVisible = true
+                        }
+                        .onFailure { error ->
+                            android.widget.Toast.makeText(context,
+                                error.message ?: "Could not open this archive film.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
+        )
     } else if (showDiscover && !isFullscreen) {
         DiscoverCatalogScreen(
             onBack = { showDiscover = false },
@@ -953,6 +974,12 @@ private fun DraxzixHome() {
                 Icon(Icons.Default.Explore, contentDescription = null, tint = Blue)
                 Spacer(Modifier.width(6.dp))
                 Text("DISCOVER", color = Color.White)
+            }
+            OutlinedButton(onClick = { showPublicDomainCinema = true },
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Icon(Icons.Default.Movie, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(6.dp))
+                Text("PUBLIC DOMAIN CINEMA", color = Color.White)
             }
             OutlinedButton(onClick = { showLibrary = true },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
