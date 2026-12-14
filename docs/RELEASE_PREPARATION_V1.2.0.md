@@ -37,14 +37,29 @@ The V1.1.0 private debug key was not retained by the CI workflow, so V1.2.0 cann
 
 To avoid asking users to uninstall V1.1.0 or risk losing its local data, V1.2.0 uses a separate permanent Android package ID: `com.draxzix.player.android`. It installs alongside V1.1.0. The old app and its data remain intact; V1.2.0 starts with its own fresh app data. The V1.1.0 updater can offer the V1.2.0 APK, but Android will install it as a second app, not replace V1.1.0.
 
-All V1.2.0 and later releases must use one persistent signing key configured through protected GitHub Actions secrets. Never commit a keystore or its passwords to the public repository. Once the permanent signing identity is configured, preserve it for every future update.
+## Permanent V1.2+ signing setup
+
+The Android build supports a persistent release keystore through these GitHub Actions repository secrets:
+
+| Secret name | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | Base64-encoded contents of the private keystore file |
+| `RELEASE_KEYSTORE_PASSWORD` | Keystore password |
+| `RELEASE_KEY_ALIAS` | Alias of the signing key |
+| `RELEASE_KEY_PASSWORD` | Password for the signing key |
+
+Add them under the repository's **Settings → Secrets and variables → Actions → New repository secret**. Do not paste credentials into issues, pull requests, chat, source files, or workflow logs. Keep a secure offline backup of the keystore; GitHub secrets are not a backup. Never regenerate the key for later V1.2.x releases.
+
+The workflow checks whether all four secrets are present. If they are, it writes the keystore only to the temporary GitHub runner directory, builds the signed release APK, and verifies its signature. If they are absent, CI still builds an unsigned release APK for compilation validation and labels it as unsigned. No signing secret is required for ordinary pull-request checks.
 
 ## Release gate checklist
 
 - [ ] Latest development-branch Android build completes successfully.
 - [ ] Review the merged feature set and confirm no accidental scope changes.
 - [ ] Set the final app version name to `1.2.0` and confirm the version code is greater than V1.1.0.
-- [ ] Configure a permanent V1.2+ signing key through protected CI secrets; keep the private keystore and passwords out of Git.
+- [ ] Create and securely back up a permanent V1.2+ signing keystore.
+- [ ] Configure all four protected GitHub Actions secrets listed above.
+- [ ] Confirm CI reports signature verification passed and produces a signed APK.
 - [ ] Verify that the signed V1.2.0 APK installs alongside V1.1.0 without uninstalling it.
 - [ ] Smoke-test playback, player back navigation, saved library data, series/episodes, plugin catalogue browsing, Public Domain Cinema, and update checking.
 - [ ] Publish the GitHub Release only after signing and real-device checks pass.
