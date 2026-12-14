@@ -932,10 +932,13 @@ private fun DraxzixHome() {
                         fontWeight = FontWeight.Black, letterSpacing = 3.sp)
                     Text("PLAYER  •  ECLIPSE EDITION", color = Blue, fontSize = 11.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Your personal cinema experience.", color = Muted, fontSize = 11.sp)
                 }
             }
         }
         if (!isFullscreen) {
+            Text("YOUR PLAYER", color = Muted, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             OutlinedButton(onClick = { showPluginStore = true },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Icon(Icons.Default.Extension, contentDescription = null, tint = Blue)
@@ -969,6 +972,8 @@ private fun DraxzixHome() {
         }
 
         if (!isFullscreen) {
+            Text("EXPLORE & WATCH", color = Muted, fontSize = 10.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             OutlinedButton(onClick = { showDiscover = true },
                 modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Icon(Icons.Default.Explore, contentDescription = null, tint = Blue)
