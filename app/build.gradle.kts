@@ -9,7 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.draxzix.player"
+        // V1.2.0 starts a new Android package identity because the V1.1.0
+        // APK was signed with an ephemeral CI debug key that cannot be reused.
+        // Keeping a distinct ID lets users install V1.2.0 beside V1.1.0
+        // without uninstalling the stable app or losing its local data.
+        applicationId = "com.draxzix.player.android"
         minSdk = 23
         targetSdk = 35
         versionCode = 3
@@ -18,8 +22,8 @@ android {
 
     buildTypes {
         getByName("release") {
-            // Release compilation validation only. Signing is intentionally
-            // not configured until the V1.1.0 signing identity is confirmed.
+            // Release compilation validation only. Permanent release signing
+            // will be configured separately using protected CI secrets.
             isMinifyEnabled = false
         }
     }
