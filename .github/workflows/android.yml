@@ -23,6 +23,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
+      - name: Prepare protected release signing
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${RELEASE_KEYSTORE_BASE64:-}" && -n "${RELEASE_KEYSTORE_PASSWORD:-}" && -n "${RELEASE_KEY_ALIAS:-}" && -n "${RELEASE_KEY_PASSWORD:-}" ]]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/draxzix-release.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            test -s "$KEYSTORE_PATH"
+            echo "RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "RELEASE_STORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "A protected release keystore is configured; the release APK will be signed."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not all configured; building an unsigned release APK."
+          fi
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload debug APK
@@ -31,11 +57,29 @@ jobs:
           name: DRAXZIX-Player-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-      - name: Build unsigned release APK
+
+      - name: Build release APK
         run: gradle --no-daemon assembleRelease
-      - name: Upload unsigned release APK
+
+      - name: Verify signed release APK
+        if: steps.signing.outputs.signed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK_PATH"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK_PATH"
+          echo "Release APK signature verification passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record unsigned release status
+        if: steps.signing.outputs.signed != 'true'
+        run: echo "No signing secrets were configured. The release artifact is unsigned and is not an installable release candidate." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: DRAXZIX-Player-release-unsigned
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          name: DRAXZIX-Player-release-candidate
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
