@@ -16,6 +16,14 @@ android {
         versionName = "1.2.0-dev"
     }
 
+    buildTypes {
+        getByName("release") {
+            // Release compilation validation only. Signing is intentionally
+            // not configured until the V1.1.0 signing identity is confirmed.
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {
